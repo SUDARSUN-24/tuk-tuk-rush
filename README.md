@@ -1,0 +1,109 @@
+# Tuk-Tuk Rush
+
+A low-poly 3D endless driver set in Bangkok, built for the web (CrazyGames target).
+This is the **Phase 1 gray-box prototype**: simple shapes, focused on proving the driving feels fun.
+
+Built with [Three.js](https://threejs.org) and [Vite](https://vite.dev), plain JavaScript. All game code and art are original.
+
+## Run it
+
+```bash
+npm install
+npm run dev
+```
+
+Open the URL Vite prints (default http://localhost:5173).
+
+**On your phone:** connect the phone to the same Wi-Fi network, then open the `Network:` URL Vite prints,
+e.g. `http://192.168.1.x:5173`. (Windows may ask to allow Node through the firewall the first time.)
+
+**Performance overlay:** add `?debug` to the URL (e.g. `http://192.168.1.x:5173/?debug`) to show
+FPS, worst frame time, draw calls and triangles. Debug mode also exposes `window.__game` in the
+console and lets you press **R** mid-run to test the rewarded-ad flow (+10 s).
+
+## Build
+
+```bash
+npm run build     # outputs static files to dist/
+npm run preview   # serves dist/ locally to check the build
+```
+
+`dist/` is fully static and uses relative paths (`base: './'`), so it works from any sub-folder or iframe.
+Current size: about **156 KB gzipped** (almost all of it Three.js). The GLTF loader is split into a
+separate chunk that only downloads once a model file is configured.
+
+## Controls
+
+| Action | Desktop | Mobile |
+| --- | --- | --- |
+| Start | Tap/click, any arrow key, Space/Enter | Tap or swipe |
+| Change lane | ← → or A / D | Swipe left / right |
+| Play again | Button, Space / Enter | Button |
+| Pause / resume | P or Esc, pause button | Pause button (auto-pauses when the tab is hidden) |
+| Mute | M, speaker button | Speaker button |
+
+## How it plays
+
+- 3 lanes. Traffic comes in rows that never block every lane, and gets denser as the run goes on. Speed ramps from ~54 to ~122 km/h over ~2 minutes.
+- **Crash = game over.** The run timer reaching 0 also ends the run.
+- **Close call:** swerve out of a lane just before a car would hit you; when it passes in the lane next to you, +1 coin and a small camera shake. Each car counts once.
+- **Deliveries:** drive through the green beam to pick up a passenger, then reach an orange drop-off before the order countdown ends. A missed drop-off spawns another one while time remains. Success gives coins (more if fast) and +8 s on the run timer.
+- Score = metres driven + 10 × coins. Best score, total coins and the mute setting are saved in `localStorage` (and the game still works if storage is blocked).
+
+## Folder structure
+
+```
+src/
+  main.js            Entry: creates the core services, starts the game
+  style.css          All UI styling (HUD, screens, popups)
+  core/              Reusable in any future game; knows nothing about tuk-tuks
+    renderer.js      WebGL renderer + scene + camera, pixel ratio capped at 2, resize
+    loop.js          requestAnimationFrame loop, clamped dt, named pause reasons, tab-hide pause
+    input.js         Keyboard + swipe/tap turned into actions (left/right/confirm/tap/...)
+    save.js          localStorage wrapper, every access in try/catch, memory fallback
+    audio.js         Audio manager stub: play(name), mute (saved), suspend for ads
+    platform.js      Portal SDK wrapper; local stubs for now (gameplayStart/Stop, ads)
+    pool.js          Generic object pool (no allocations during play)
+    models.js        createSwappable(): primitive now, GLB model later, same Group
+    ui.js            Screen switching + pooled floating popups
+    debug.js         ?debug flag + FPS/draw-call counter
+  game/              Tuk-Tuk Rush only
+    config.js        Every tuning number (speeds, lanes, spawn rates, timers, camera)
+    TukTukRush.js    State machine: start -> playing <-> paused -> over -> restart
+    road.js          9 recycled road segments + building rows
+    player.js        Tuk-tuk primitive, spring lane change, tilt
+    traffic.js       Pooled cars/vans, row spawning, difficulty ramp
+    collision.js     Box collision + near-miss rule
+    delivery.js      Pickup/dropoff markers and order countdown
+    cameraRig.js     Chase camera, portrait fit, speed FOV, trauma shake
+    hud.js           Start / HUD / pause / game-over / ad screens (DOM)
+    geometry.js      Helpers to build merged, vertex-coloured gray-box meshes
+public/models/       Put .glb files here later
+```
+
+### Swapping in a real model later
+
+Put the file in `public/models/` (e.g. `public/models/tuktuk.glb`) and set
+`models.tuktuk: 'models/tuktuk.glb'` in `src/game/config.js`. The primitive is replaced inside the
+same object and scaled to the same length. Collision uses the sizes in `config.js`, so gameplay doesn't change.
+
+## Performance notes
+
+- ~18–30 draw calls in play: each road segment, car and the tuk-tuk is a single merged mesh, and everything shares one vertex-coloured material.
+- No shadow maps: "blob" shadows are baked into each vehicle mesh.
+- Pixel ratio capped at 2; MSAA is only used on low-DPI screens.
+- Road segments, cars and popups are pooled. In a 60 s max-difficulty soak test, the car pool and JS heap stayed flat.
+
+## Platform / ads
+
+`src/core/platform.js` is the only file that will talk to a portal SDK. Right now it logs to the
+console. The ad stubs already pause the game loop, mute audio and show an "Ad break" overlay for 1 s,
+so the game flow is correct before the real SDK goes in. A midgame ad runs on every "Play again".
+The CrazyGames SDK is not integrated yet (later phase).
+
+## Third-party code
+
+- three.js: MIT License
+- Vite (dev/build tool only, not shipped): MIT License
+
+No other third-party code or assets.
