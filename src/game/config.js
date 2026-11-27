@@ -92,11 +92,11 @@ export const CONFIG = {
     nextDelay: 3.5, // pause between orders
     dropoffDelay: 1.6, // after pickup, before the first dropoff marker
     retryDelay: 1.2, // missed a dropoff marker: next one appears after this
-    orderTime: 14, // countdown to deliver
+    orderTime: 16, // countdown to deliver (long enough for a second try after a miss)
     coins: 5,
     coinsPerSecondLeft: 0.5, // faster delivery = more coins
     timeBonus: 8, // seconds added to the run timer
-    markerZ: -120,
+    markerZ: -80, // ~5 s away at start speed; beams ignore fog so they're seen from here
     safety: 0.7, // seconds: no car may reach the player within this of a marker in the same lane
   },
 

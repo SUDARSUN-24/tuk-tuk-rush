@@ -3,6 +3,7 @@ import { CONFIG } from './config.js';
 import { Road } from './road.js';
 import { Player } from './player.js';
 import { Traffic } from './traffic.js';
+import { Delivery } from './delivery.js';
 import { CameraRig } from './cameraRig.js';
 import { armNearMisses, checkTraffic } from './collision.js';
 
@@ -29,6 +30,9 @@ export class TukTukRush {
     this.road = new Road(scene);
     this.player = new Player(scene);
     this.traffic = new Traffic(scene);
+    this.delivery = new Delivery(scene);
+    // Traffic asks this before placing a car, so cars never sit on a delivery marker.
+    this.avoid = (lane, z) => this.delivery.avoidLane(lane, z, this.speed, this.relSpeed);
     this.rig = new CameraRig(gfx.camera);
     gfx.onResize((w, h) => this.rig.resize(w, h));
 
@@ -69,6 +73,8 @@ export class TukTukRush {
     this.distance = 0;
     this.coins = 0;
     this.nearMissCount = 0;
+    this.deliveries = 0;
+    this.timeLeft = CONFIG.run.startTime;
   }
 
   get difficulty() { return clamp01(this.elapsed / CONFIG.difficultyRampSeconds); }
@@ -78,8 +84,9 @@ export class TukTukRush {
     this.resetRun();
     this.player.reset();
     this.traffic.reset();
+    this.delivery.reset();
     this.speed = CONFIG.speed.start;
-    this.traffic.prepopulate(0);
+    this.traffic.prepopulate(0, this.avoid);
     this.state = 'playing';
     this.platform.gameplayStart();
   }
@@ -126,7 +133,7 @@ export class TukTukRush {
     this.speed = Math.min(S.max, S.start + S.rampPerSecond * this.elapsed);
     this.distance += this.speed * dt;
 
-    this.traffic.update(dt, this.relSpeed, this.difficulty, true);
+    this.traffic.update(dt, this.relSpeed, this.difficulty, true, this.avoid);
 
     const hit = checkTraffic(this.player, this.traffic.cars, this.nearMisses);
     if (hit) {
@@ -134,6 +141,47 @@ export class TukTukRush {
       return;
     }
     for (const car of this.nearMisses) this.onNearMiss(car);
+
+    const events = this.delivery.update(dt, this.time, this.speed, this.relSpeed, this.player, this.traffic.cars);
+    for (const ev of events) this.onDeliveryEvent(ev);
+
+    this.timeLeft -= dt;
+    if (this.timeLeft <= 0) {
+      this.timeLeft = 0;
+      this.gameOver('time');
+    }
+  }
+
+  onDeliveryEvent(ev) {
+    const D = CONFIG.delivery;
+    const cx = this.gfx.width / 2;
+    const cy = this.gfx.height * 0.36;
+    switch (ev.type) {
+      case 'pickedUp':
+        this.audio.play('pickup');
+        this.ui.popup('Passenger on board!', cx, cy, 'big');
+        break;
+      case 'delivered': {
+        const coins = D.coins + Math.floor(ev.secondsLeft * D.coinsPerSecondLeft);
+        this.deliveries++;
+        this.addCoins(coins);
+        this.timeLeft += D.timeBonus;
+        this.audio.play('delivered');
+        this.rig.addShake(0.2);
+        this.ui.popup(`Delivered! +${coins}  +${D.timeBonus}s`, cx, cy, 'big');
+        break;
+      }
+      case 'pickupMissed':
+        this.ui.popup('Missed pickup', cx, cy, 'bad');
+        break;
+      case 'dropoffMissed':
+        this.ui.popup('Missed the stop!', cx, cy, 'bad');
+        break;
+      case 'orderFailed':
+        this.audio.play('fail');
+        this.ui.popup('Order failed', cx, cy, 'bad');
+        break;
+    }
   }
 
   onNearMiss(car) {
