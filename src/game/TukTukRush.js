@@ -6,13 +6,16 @@ import { Traffic } from './traffic.js';
 import { Delivery } from './delivery.js';
 import { CameraRig } from './cameraRig.js';
 import { armNearMisses, checkTraffic } from './collision.js';
+import { Hud } from './hud.js';
+import { DEBUG } from '../core/debug.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
 const tmpVec = new THREE.Vector3();
 
 /**
  * Tuk-Tuk Rush: owns the game state and wires the core services together.
- * States: 'start' (attract mode) -> 'playing' -> 'over' -> 'playing' ...
+ * States: 'start' (attract mode) -> 'playing' <-> 'paused'
+ *         'playing' -> 'over' -> 'restarting' (midgame ad) -> 'playing'
  */
 export class TukTukRush {
   constructor({ gfx, loop, input, save, audio, ui, platform }) {
@@ -42,22 +45,82 @@ export class TukTukRush {
     this.state = 'start';
     this.resetRun();
 
+    this.hud = new Hud(ui, {
+      onMuteToggle: () => this.toggleMute(),
+      onPause: () => this.pause(),
+      onPlayAgain: () => this.playAgain(),
+    });
+    this.hud.setMuted(audio.isMuted());
+    audio.onChange((muted) => this.hud.setMuted(muted));
+    this.hud.showStart(this.bestScore);
+
+    // Tab hidden mid-run: show our pause screen. The loop has already stopped itself;
+    // when the tab comes back, the player taps to resume instead of crashing straight away.
+    loop.onVisibilityChange((hidden) => { if (hidden) this.pause(); });
+
     this.bindInput();
   }
+
+  get bestScore() { return Number(this.save.get('bestScore', 0)) || 0; }
+  get totalCoins() { return Number(this.save.get('totalCoins', 0)) || 0; }
 
   // ---------------------------------------------------------------- input
   bindInput() {
     const { input } = this;
-    const begin = () => { if (this.state === 'start') this.startRun(); };
-    input.on('left', () => (this.state === 'playing' ? this.steer(-1) : begin()));
-    input.on('right', () => (this.state === 'playing' ? this.steer(1) : begin()));
-    input.on('up', begin);
-    input.on('down', begin);
-    input.on('tap', begin);
-    input.on('confirm', () => {
-      if (this.state === 'start') this.startRun();
-      else if (this.state === 'over') this.playAgain();
+    // Handles "any input" states. Returns true if the input was used up.
+    const common = () => {
+      if (this.platform.isAdRunning()) return true; // ignore everything during ads
+      if (this.state === 'start') { this.startRun(); return true; }
+      if (this.state === 'paused') { this.resume(); return true; }
+      return false;
+    };
+    input.on('left', () => { if (!common() && this.state === 'playing') this.steer(-1); });
+    input.on('right', () => { if (!common() && this.state === 'playing') this.steer(1); });
+    input.on('up', common);
+    input.on('down', common);
+    input.on('tap', common);
+    input.on('confirm', () => { if (!common() && this.state === 'over') this.playAgain(); });
+    input.on('key', ({ code }) => {
+      if (code === 'KeyM') this.toggleMute();
+      else if (code === 'KeyP' || code === 'Escape') {
+        if (this.state === 'playing') this.pause();
+        else if (this.state === 'paused') this.resume();
+      } else if (code === 'KeyR' && DEBUG && this.state === 'playing') this.debugRewarded();
     });
+  }
+
+  toggleMute() {
+    this.audio.toggleMute();
+  }
+
+  pause() {
+    if (this.state !== 'playing' || this.platform.isAdRunning()) return;
+    this.state = 'paused';
+    this.loop.pause('user');
+    this.hud.showPause(true);
+    this.platform.gameplayStop();
+  }
+
+  resume() {
+    if (this.state !== 'paused') return;
+    this.state = 'playing';
+    this.hud.showPause(false);
+    this.loop.resume('user');
+    this.platform.gameplayStart();
+  }
+
+  /** Called by the platform wrapper when an ad starts/ends. */
+  onAdChange(running) {
+    this.hud.showAd(running);
+  }
+
+  /** ?debug only: press R mid-run to test the rewarded-ad flow (+10 s). */
+  async debugRewarded() {
+    const rewarded = await this.platform.showRewardedAd();
+    if (rewarded && this.state === 'playing') {
+      this.timeLeft += 10;
+      this.ui.popup('+10s', this.gfx.width / 2, this.gfx.height * 0.36, 'big');
+    }
   }
 
   steer(dir) {
@@ -88,11 +151,13 @@ export class TukTukRush {
     this.speed = CONFIG.speed.start;
     this.traffic.prepopulate(0, this.avoid);
     this.state = 'playing';
+    this.hud.showHud();
     this.platform.gameplayStart();
   }
 
   async playAgain() {
-    if (this.state !== 'over') return;
+    // Short lock after the screen appears so a panicked swipe/tap can't skip it.
+    if (this.state !== 'over' || this.overDelay > 0 || this.time - this.overShownAt < 0.3) return;
     this.state = 'restarting'; // ignore extra presses while the ad runs
     await this.platform.showMidgameAd();
     this.startRun();
@@ -108,7 +173,27 @@ export class TukTukRush {
       this.rig.addShake(1);
       this.audio.play('crash');
     }
-    console.log('[game] over', reason, { distance: Math.floor(this.distance), coins: this.coins });
+
+    const score = Math.floor(this.distance) + this.coins * CONFIG.score.coinValue;
+    const prevBest = this.bestScore;
+    const isNewBest = score > prevBest;
+    if (isNewBest) this.save.set('bestScore', score);
+    const totalCoins = this.totalCoins + this.coins;
+    this.save.set('totalCoins', totalCoins);
+
+    this.result = {
+      reason,
+      score,
+      best: Math.max(score, prevBest),
+      isNewBest,
+      distance: this.distance,
+      deliveries: this.deliveries,
+      nearMisses: this.nearMissCount,
+      coins: this.coins,
+      totalCoins,
+    };
+    this.overDelay = 0.7; // let the crash land before covering it with the results
+    this.hud.update(this.hudState());
   }
 
   // ---------------------------------------------------------------- frame
@@ -117,6 +202,14 @@ export class TukTukRush {
 
     if (this.state === 'playing') this.updatePlaying(dt);
     else if (this.state === 'start') this.speed = CONFIG.speed.attract;
+    else if (this.state === 'over' && this.overDelay > 0) {
+      this.speed *= Math.exp(-8 * dt);
+      this.overDelay -= dt;
+      if (this.overDelay <= 0) {
+        this.hud.showOver(this.result);
+        this.overShownAt = this.time;
+      }
+    }
     else this.speed *= Math.exp(-8 * dt); // game over: world brakes to a stop
 
     const sf = clamp01((this.speed - CONFIG.speed.start) / (CONFIG.speed.max - CONFIG.speed.start));
@@ -149,7 +242,20 @@ export class TukTukRush {
     if (this.timeLeft <= 0) {
       this.timeLeft = 0;
       this.gameOver('time');
+      return;
     }
+    this.hud.update(this.hudState());
+  }
+
+  hudState() {
+    return {
+      coins: this.coins,
+      timeLeft: this.timeLeft,
+      lowTime: CONFIG.run.lowTime,
+      distance: this.distance,
+      orderState: this.delivery.state,
+      orderTimeLeft: this.delivery.orderTimeLeft,
+    };
   }
 
   onDeliveryEvent(ev) {
