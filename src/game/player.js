@@ -62,6 +62,13 @@ export class Player {
     return from;
   }
 
+  /** Crash jolt: knock the yaw/roll; the smoothing below settles it back. */
+  kick(amount) {
+    const side = Math.random() < 0.5 ? -1 : 1;
+    this.yaw += amount * side;
+    this.roll -= amount * 0.6 * side;
+  }
+
   update(dt, time, speedFactor) {
     // Two sub-steps keep the stiff spring stable even on a 50 ms frame.
     const target = laneX(this.lane);

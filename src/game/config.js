@@ -65,11 +65,11 @@ export const CONFIG = {
   },
 
   traffic: {
-    speed: 7, // same-direction traffic; all cars share it so rows never overlap
+    speed: 5, // same-direction traffic; all cars share it so rows never overlap
     spawnZ: -135,
     despawnZ: 14,
     rowGapStart: 34, // metres between rows of traffic at difficulty 0
-    rowGapEnd: 18, // ... and at difficulty 1
+    rowGapEnd: 20, // ... and at difficulty 1
     twoCarChanceStart: 0.12, // chance a row blocks 2 lanes (never 3)
     twoCarChanceEnd: 0.55,
     vanChance: 0.25,
