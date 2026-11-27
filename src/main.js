@@ -1,36 +1,38 @@
-// Temporary smoke test for the core modules (replaced once the game is wired in).
-import * as THREE from 'three';
+// Entry point: build the shared core services, then hand them to the game.
+// A future game reuses everything here except the TukTukRush import.
 import './style.css';
 import { createRenderer } from './core/renderer.js';
 import { createLoop } from './core/loop.js';
 import { createInput } from './core/input.js';
 import { createSave } from './core/save.js';
 import { createAudio } from './core/audio.js';
-import { initPlatform, showMidgameAd } from './core/platform.js';
+import { createUI } from './core/ui.js';
+import * as platform from './core/platform.js';
 import { DEBUG, createFpsCounter } from './core/debug.js';
+import { TukTukRush } from './game/TukTukRush.js';
 
-const gfx = createRenderer(document.getElementById('game-canvas'));
-gfx.scene.background = new THREE.Color('#87c5e8');
-gfx.scene.add(new THREE.HemisphereLight('#ffffff', '#667788', 2));
-const box = new THREE.Mesh(new THREE.BoxGeometry(), new THREE.MeshLambertMaterial({ color: '#ffcf2e' }));
-gfx.scene.add(box);
-gfx.camera.position.set(0, 1, 4);
-
+const gfx = createRenderer(document.getElementById('game-canvas'), { far: 170 });
 const save = createSave('tuktukrush');
 const audio = createAudio(save);
 const loop = createLoop();
 const input = createInput(window);
-initPlatform({ loop, audio });
-const fps = DEBUG ? createFpsCounter(document.getElementById('ui'), gfx.renderer) : null;
+const ui = createUI(document.getElementById('ui'));
 
-input.on('left', () => console.log('left'));
-input.on('right', () => console.log('right'));
-input.on('tap', () => console.log('tap'));
-input.on('confirm', () => showMidgameAd());
+const game = new TukTukRush({ gfx, loop, input, save, audio, ui, platform });
+
+platform.initPlatform({
+  loop,
+  audio,
+  onAdChange: (running) => game.onAdChange?.(running),
+});
+
+const fps = DEBUG ? createFpsCounter(ui.root, gfx.renderer) : null;
 
 loop.setUpdate((dt) => {
-  box.rotation.y += dt;
+  game.update(dt);
   gfx.render();
   fps?.tick(dt);
 });
 loop.start();
+
+if (DEBUG) window.__game = game; // poke at state from the console while testing
