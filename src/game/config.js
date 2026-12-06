@@ -11,13 +11,24 @@ export const CONFIG = {
     segmentCount: 9, // 9 x 20 m = 180 m of road, recycled forever
     sidewalkWidth: 2.4,
     recycleZ: 24, // a segment whose near edge passes this z (behind the camera) jumps to the front
+    crossingChance: 0.18, // share of segments with a zebra crossing
   },
 
   world: {
-    skyColor: '#a6dcf5',
+    skyColor: '#a6dcf5', // only the page background before the first frame; the sky is in dayCycle
     fogNear: 60,
     fogFar: 150,
     groundColor: '#d8c49a',
+  },
+
+  /**
+   * A run drives from late afternoon through sunset into night.
+   * t = 0 afternoon, 0.35 golden hour, 0.55 sunset, 0.75 blue hour, 1 night.
+   */
+  dayCycle: {
+    attract: 0.42, // the start screen sits in golden hour
+    start: 0.2, // where each run begins...
+    seconds: 110, // ...and how long until full night
   },
 
   speed: {
@@ -80,6 +91,17 @@ export const CONFIG = {
     window: 0.45, // dodge counts if the car would have hit you within this many seconds
     coins: 1,
     shake: 0.35,
+    comboWindow: 3.5, // another close call within this many seconds raises the combo
+    maxCombo: 5, // coins per close call = coins x combo, up to this
+    slowScale: 0.35, // brief slow motion on a close call: time runs at this speed...
+    slowSeconds: 0.22, // ...for this many real seconds, then eases back
+    fovKick: 6, // degrees of extra field of view, decaying
+  },
+
+  effects: {
+    speedLinesFrom: 0.35, // speed factor (0 = start speed, 1 = max) where speed lines appear
+    exhaustPerSecond: 9,
+    maxParticles: 160,
   },
 
   run: {
@@ -101,6 +123,10 @@ export const CONFIG = {
   },
 
   score: { coinValue: 10 }, // score = metres + coins x 10
+
+  audio: {
+    engine: 0.22, // engine loop volume at full speed (master volume is 0.6, in core/audio.js)
+  },
 
   /** Swap a primitive for a real model by pointing at a file in /public/models. */
   models: {

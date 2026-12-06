@@ -43,6 +43,7 @@ export class Hud {
     const row = el('div', 'hud-row');
     const stats = el('div', 'hud-stats');
     const coinChip = el('div', 'chip');
+    this.coinChip = coinChip;
     coinChip.append(el('span', 'dot'));
     this.coins = el('span', '', '0');
     coinChip.append(this.coins);
@@ -126,7 +127,12 @@ export class Hud {
 
   /** Cheap per-frame update: touches the DOM only when text changes. */
   update({ coins, timeLeft, lowTime, distance, orderState, orderTimeLeft }) {
-    this.set('coins', this.coins, String(coins));
+    if (this.set('coins', this.coins, String(coins)) && coins > 0) {
+      // Restart the pop animation (removing the class + a reflow lets it replay).
+      this.coinChip.classList.remove('pop');
+      void this.coinChip.offsetWidth;
+      this.coinChip.classList.add('pop');
+    }
     this.set('timer', this.timer, String(Math.ceil(timeLeft)));
     this.set('distance', this.distance, `${Math.floor(distance)} m`);
     const low = timeLeft < lowTime;
@@ -146,10 +152,13 @@ export class Hud {
     }
   }
 
+  /** Returns true when the text actually changed. */
   set(key, node, text) {
-    if (this.last[key] === text) return;
+    if (this.last[key] === text) return false;
+    const first = !(key in this.last);
     this.last[key] = text;
     node.textContent = text;
+    return !first;
   }
 
   showOver({ reason, score, best, isNewBest, distance, deliveries, nearMisses, coins, totalCoins }) {

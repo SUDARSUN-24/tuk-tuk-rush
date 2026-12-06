@@ -251,3 +251,8 @@ html, body {
 }
 .icon-btn { display: grid; place-items: center; }
 .hud-row { padding-right: 104px; } /* keep stats clear of the corner buttons */
+
+/* ---------- Phase 2 juice ---------- */
+.chip.pop { animation: chip-pop 0.25s ease-out; }
+@keyframes chip-pop { 40% { transform: scale(1.22); } 100% { transform: scale(1); } }
+.popup.combo { font-size: 28px; color: #ff7ad9; }

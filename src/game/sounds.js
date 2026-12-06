@@ -1,0 +1,102 @@
+import { tone, noise } from '../core/synth.js';
+import { CONFIG } from './config.js';
+
+/**
+ * Every Tuk-Tuk Rush sound, generated with Web Audio (no files).
+ * Recipes are short on purpose: a sound effect is usually 1-3 notes or noise
+ * bursts with a pitch or filter sweep.
+ */
+export function registerSounds(audio) {
+  audio.register('coin', (k, { pitch = 1 }) => {
+    tone(k, { type: 'square', freq: 1320 * pitch, dur: 0.07, gain: 0.07, lowpass: 5000 });
+    tone(k, { type: 'square', freq: 1760 * pitch, start: 0.055, dur: 0.12, gain: 0.06, lowpass: 5000 });
+  });
+
+  audio.register('swerve', (k) => {
+    noise(k, { filter: 'bandpass', freq: 500, to: 2000, dur: 0.22, gain: 0.14, q: 0.9 });
+  });
+
+  // Whoosh of the car going past, plus a rising chime that climbs with the combo.
+  audio.register('nearmiss', (k, { combo = 1 }) => {
+    noise(k, { filter: 'bandpass', freq: 3200, to: 500, dur: 0.4, gain: 0.3, attack: 0.02, q: 0.7 });
+    const p = Math.pow(2, (Math.min(combo, 6) - 1) * (2 / 12)); // up a whole tone per combo step
+    tone(k, { type: 'triangle', freq: 784 * p, to: 1568 * p, start: 0.03, dur: 0.22, gain: 0.12 });
+  });
+
+  audio.register('pickup', (k) => {
+    [523, 659, 784].forEach((f, i) => tone(k, { type: 'triangle', freq: f, start: i * 0.07, dur: 0.2, gain: 0.16 }));
+  });
+
+  audio.register('delivered', (k) => {
+    [523, 659, 784, 1047].forEach((f, i) => tone(k, { type: 'triangle', freq: f, start: i * 0.065, dur: 0.24, gain: 0.16 }));
+    tone(k, { type: 'sine', freq: 2093, start: 0.26, dur: 0.7, gain: 0.08 });
+  });
+
+  audio.register('fail', (k) => {
+    tone(k, { type: 'square', freq: 330, to: 220, dur: 0.28, gain: 0.08, lowpass: 1400 });
+    tone(k, { type: 'square', freq: 247, to: 160, start: 0.2, dur: 0.4, gain: 0.08, lowpass: 1200 });
+  });
+
+  audio.register('crash', (k) => {
+    noise(k, { filter: 'lowpass', freq: 3000, to: 180, dur: 0.9, gain: 0.55, attack: 0.002, q: 0.5 });
+    tone(k, { type: 'sine', freq: 130, to: 38, dur: 0.5, gain: 0.55, attack: 0.002 });
+    noise(k, { filter: 'bandpass', freq: 3500, to: 2200, dur: 0.3, gain: 0.25, attack: 0.002, q: 3 }); // metal
+    tone(k, { type: 'square', freq: 1900, to: 700, start: 0.04, dur: 0.12, gain: 0.05, lowpass: 4000 }); // glass tinkle
+    tone(k, { type: 'square', freq: 2400, to: 900, start: 0.1, dur: 0.1, gain: 0.04, lowpass: 4000 });
+  });
+
+  audio.register('tick', (k) => {
+    tone(k, { type: 'square', freq: 1000, dur: 0.05, gain: 0.05, lowpass: 3000 });
+  });
+
+  /**
+   * Two-stroke engine: a sawtooth through a low-pass filter, chopped by a square-wave
+   * LFO at half the firing rate. The chop is the "put-put" that makes it a tuk-tuk
+   * and not a car. Pitch, brightness and loudness follow the speed.
+   */
+  audio.registerLoop('engine', ({ ctx, out, noise: buffer }) => {
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    const sub = ctx.createOscillator();
+    sub.type = 'sine';
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.Q.value = 2;
+    const chop = ctx.createGain();
+    chop.gain.value = 0.5;
+    const lfo = ctx.createOscillator();
+    lfo.type = 'square';
+    const lfoDepth = ctx.createGain();
+    lfoDepth.gain.value = 0.45;
+    lfo.connect(lfoDepth).connect(chop.gain);
+    const rattle = ctx.createBufferSource();
+    rattle.buffer = buffer;
+    rattle.loop = true;
+    const rattleFilter = ctx.createBiquadFilter();
+    rattleFilter.type = 'bandpass';
+    rattleFilter.frequency.value = 900;
+    rattleFilter.Q.value = 1.5;
+    const rattleGain = ctx.createGain();
+    rattleGain.gain.value = 0.12;
+    const level = ctx.createGain();
+    level.gain.value = 0;
+    osc.connect(lp);
+    sub.connect(lp);
+    rattle.connect(rattleFilter).connect(rattleGain).connect(lp);
+    lp.connect(chop).connect(level).connect(out);
+    for (const n of [osc, sub, lfo, rattle]) n.start();
+
+    return {
+      /** speed 0..1, on = engine running */
+      set({ speed = 0, on = true }) {
+        const t = ctx.currentTime;
+        const f = 34 + speed * 48;
+        osc.frequency.setTargetAtTime(f, t, 0.12);
+        sub.frequency.setTargetAtTime(f / 2, t, 0.12);
+        lfo.frequency.setTargetAtTime(f / 2, t, 0.12);
+        lp.frequency.setTargetAtTime(420 + speed * 900, t, 0.12);
+        level.gain.setTargetAtTime(on ? CONFIG.audio.engine * (0.55 + 0.45 * speed) : 0, t, on ? 0.15 : 0.35);
+      },
+    };
+  });
+}

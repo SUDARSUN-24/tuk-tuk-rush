@@ -28,6 +28,15 @@ platform.initPlatform({
 
 const fps = DEBUG ? createFpsCounter(ui.root, gfx.renderer) : null;
 
+// Silence everything while the loop is paused (pause screen, hidden tab, ads).
+let loopPaused = false;
+loop.onPauseChange((paused) => {
+  if (paused === loopPaused) return;
+  loopPaused = paused;
+  if (paused) audio.suspend();
+  else audio.resume();
+});
+
 loop.setUpdate((dt) => {
   game.update(dt);
   gfx.render();

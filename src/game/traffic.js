@@ -9,6 +9,15 @@ const V = CONFIG.vehicles;
 const CAR_PAINTS = ['#ff4fa3', '#9bd13f', '#e63946', '#f1f1ea', '#3a86ff', '#ffb703'];
 const VAN_PAINTS = ['#f1f1ea', '#2a9d8f', '#fb8500'];
 
+const TAXI_PAINTS = new Set(['#ff4fa3', '#9bd13f']);
+
+/** Back end shared by every vehicle: bumper, number plate, glowing tail lights. */
+function rear(parts, w, l, y) {
+  parts.push(box(w * 0.96, 0.16, 0.12, 0, y - 0.28, l / 2 + 0.02, '#2a2d33'));
+  parts.push(box(0.42, 0.16, 0.03, 0, y - 0.08, l / 2 + 0.02, '#f4f1e8'));
+  for (const s of [-1, 1]) parts.push(box(0.38, 0.17, 0.06, s * (w / 2 - 0.3), y + 0.05, l / 2 + 0.01, '#ff2424', 1.2));
+}
+
 /** Cars face -z like the player, so we see their rear (with tail lights). */
 function buildCar(paint) {
   const { width: w, length: l, height: h } = V.car;
@@ -17,9 +26,14 @@ function buildCar(paint) {
     box(w, 0.6, l, 0, 0.55, 0, paint), // lower body
     box(w * 0.86, 0.5, l * 0.5, 0, 1.1, l * 0.06, '#2f3a48'), // glass cabin
     box(w * 0.88, 0.08, l * 0.46, 0, h, l * 0.06, paint), // roof
-    box(0.35, 0.16, 0.06, -w / 2 + 0.3, 0.7, l / 2 + 0.01, '#ff2d2d'), // tail lights
-    box(0.35, 0.16, 0.06, w / 2 - 0.3, 0.7, l / 2 + 0.01, '#ff2d2d'),
+    box(w * 0.7, 0.06, 0.4, 0, 0.87, l / 2 - 0.2, paint), // boot lid line
   ];
+  rear(parts, w, l, 0.65);
+  if (TAXI_PAINTS.has(paint)) {
+    // Bangkok taxi roof sign, lit at night
+    parts.push(box(0.75, 0.24, 0.32, 0, h + 0.16, l * 0.06, '#fff6d6', 0.9));
+    parts.push(box(0.5, 0.08, 0.02, 0, h + 0.17, l * 0.06 + 0.17, '#d6283b', 0.6));
+  }
   for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     parts.push(wheel(0.32, 0.24, x * (w / 2 - 0.08), 0.32, z * (l / 2 - 0.75)));
   }
@@ -33,9 +47,9 @@ function buildVan(paint) {
     box(w, h - 0.35, l, 0, 0.35 + (h - 0.35) / 2, 0, paint),
     box(w * 0.9, 0.55, 0.06, 0, h - 0.55, -l / 2 - 0.01, '#2f3a48'), // windscreen
     box(w * 0.7, 0.7, 0.06, 0, h - 0.75, l / 2 + 0.01, '#2f3a48'), // rear window
-    box(0.3, 0.2, 0.06, -w / 2 + 0.25, 0.75, l / 2 + 0.01, '#ff2d2d'),
-    box(0.3, 0.2, 0.06, w / 2 - 0.25, 0.75, l / 2 + 0.01, '#ff2d2d'),
+    box(w * 1.02, 0.1, l * 0.9, 0, h - 0.95, 0, '#dad6cc'), // side stripe
   ];
+  rear(parts, w, l, 0.72);
   for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
     parts.push(wheel(0.36, 0.26, x * (w / 2 - 0.08), 0.36, z * (l / 2 - 0.9)));
   }

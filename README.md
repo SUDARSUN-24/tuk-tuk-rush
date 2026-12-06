@@ -1,7 +1,9 @@
 # Tuk-Tuk Rush
 
 A low-poly 3D endless driver set in Bangkok, built for the web (CrazyGames target).
-This is the **Phase 1 gray-box prototype**: simple shapes, focused on proving the driving feels fun.
+**Phase 2** (see `PHASE2.md`): a low-poly Bangkok street built entirely in code, a run that drives from
+afternoon through sunset into night, generated sound, and game feel (close-call combos, slow motion,
+speed lines, particles). Phase 1 was the gray-box prototype that proved the driving.
 
 Built with [Three.js](https://threejs.org) and [Vite](https://vite.dev), plain JavaScript. All game code and art are original.
 
@@ -29,7 +31,7 @@ npm run preview   # serves dist/ locally to check the build
 ```
 
 `dist/` is fully static and uses relative paths (`base: './'`), so it works from any sub-folder or iframe.
-Current size: about **156 KB gzipped** (almost all of it Three.js). The GLTF loader is split into a
+Current size: about **174 KB gzipped** (almost all of it Three.js). The GLTF loader is split into a
 separate chunk that only downloads once a model file is configured.
 
 ## Controls
@@ -45,6 +47,8 @@ separate chunk that only downloads once a model file is configured.
 ## How it plays
 
 - 3 lanes. Traffic comes in rows that never block every lane, and gets denser as the run goes on. Speed ramps from ~54 to ~122 km/h over ~2 minutes.
+- **Close-call combo:** chain close calls within 3.5 s for x2, x3... coins (up to x5), with a brief slow motion and an FOV punch.
+- **Time of day:** each run starts in late afternoon and reaches full night after about 110 s. Neon signs, windows, street lamps, tail lights and the tuk-tuk's headlight come on as it gets dark.
 - **Crash = game over.** The run timer reaching 0 also ends the run.
 - **Close call:** swerve out of a lane just before a car would hit you; when it passes in the lane next to you, +1 coin and a small camera shake. Each car counts once.
 - **Deliveries:** drive through the green beam to pick up a passenger, then reach an orange drop-off before the order countdown ends. A missed drop-off spawns another one while time remains. Success gives coins (more if fast) and +8 s on the run timer.
@@ -61,7 +65,8 @@ src/
     loop.js          requestAnimationFrame loop, clamped dt, named pause reasons, tab-hide pause
     input.js         Keyboard + swipe/tap turned into actions (left/right/confirm/tap/...)
     save.js          localStorage wrapper, every access in try/catch, memory fallback
-    audio.js         Audio manager stub: play(name), mute (saved), suspend for ads
+    audio.js         Web Audio synth host: register sound recipes + loops, mute (saved), suspend
+    synth.js         tone() and noise() building blocks for generated sounds
     platform.js      Portal SDK wrapper; local stubs for now (gameplayStart/Stop, ads)
     pool.js          Generic object pool (no allocations during play)
     models.js        createSwappable(): primitive now, GLB model later, same Group
@@ -77,7 +82,10 @@ src/
     delivery.js      Pickup/dropoff markers and order countdown
     cameraRig.js     Chase camera, portrait fit, speed FOV, trauma shake
     hud.js           Start / HUD / pause / game-over / ad screens (DOM)
-    geometry.js      Helpers to build merged, vertex-coloured gray-box meshes
+    geometry.js      Merged vertex-coloured meshes; per-vertex glow in the one shared material
+    dayCycle.js      Sky dome, sun/moon/stars, fog, lights and glow from afternoon to night
+    effects.js       Pooled instanced particles (smoke, sparks) and speed lines
+    sounds.js        Every sound recipe and the two-stroke engine loop
 public/models/       Put .glb files here later
 ```
 

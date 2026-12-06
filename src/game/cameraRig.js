@@ -24,6 +24,7 @@ export class CameraRig {
     this.baseFov = C.fov;
     this.x = 0;
     this.heightMul = 1;
+    this.fovKick = 0; // extra degrees after a close call, decaying
   }
 
   resize(width, height) {
@@ -53,13 +54,20 @@ export class CameraRig {
     this.scale = Math.min(C.maxPullback, s);
   }
 
+  /** Widen the view for a moment: a cheap "whoosh" punch. */
+  kickFov(degrees) {
+    this.fovKick = Math.max(this.fovKick, degrees);
+  }
+
   addShake(amount) {
     this.trauma = Math.min(1, this.trauma + amount);
   }
 
   update(dt, playerX, speedFactor) {
     const cam = this.camera;
-    const fov = this.baseFov + C.speedFovBoost * speedFactor;
+    this.fovKick *= Math.exp(-5 * dt);
+    if (this.fovKick < 0.05) this.fovKick = 0;
+    const fov = this.baseFov + C.speedFovBoost * speedFactor + this.fovKick;
     if (Math.abs(cam.fov - fov) > 0.02) {
       cam.fov = fov;
       cam.updateProjectionMatrix();

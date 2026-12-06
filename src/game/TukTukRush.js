@@ -7,6 +7,9 @@ import { Delivery } from './delivery.js';
 import { CameraRig } from './cameraRig.js';
 import { armNearMisses, checkTraffic } from './collision.js';
 import { Hud } from './hud.js';
+import { DayCycle } from './dayCycle.js';
+import { Particles, SpeedLines } from './effects.js';
+import { registerSounds } from './sounds.js';
 import { DEBUG } from '../core/debug.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -22,13 +25,16 @@ export class TukTukRush {
     Object.assign(this, { gfx, loop, input, save, audio, ui, platform });
     const { scene } = gfx;
 
-    scene.background = new THREE.Color(CONFIG.world.skyColor);
     scene.fog = new THREE.Fog(CONFIG.world.skyColor, CONFIG.world.fogNear, CONFIG.world.fogFar);
     // Two cheap lights, no shadows: a sky/ground hemisphere fill and a sun for face shading.
-    scene.add(new THREE.HemisphereLight('#ffffff', '#b59a74', 1.6));
+    // Their colours and strength follow the time of day (dayCycle.js).
+    const hemi = new THREE.HemisphereLight('#ffffff', '#b59a74', 1.6);
     const sun = new THREE.DirectionalLight('#fff4dc', 1.6);
     sun.position.set(-6, 10, 4);
-    scene.add(sun);
+    scene.add(hemi, sun);
+    this.dayCycle = new DayCycle(scene, gfx.camera, { hemi, sun });
+    this.dayCycle.set(CONFIG.dayCycle.attract);
+    registerSounds(audio);
 
     this.road = new Road(scene);
     this.player = new Player(scene);
@@ -38,6 +44,11 @@ export class TukTukRush {
     this.avoid = (lane, z) => this.delivery.avoidLane(lane, z, this.speed, this.relSpeed);
     this.rig = new CameraRig(gfx.camera);
     gfx.onResize((w, h) => this.rig.resize(w, h));
+    this.particles = new Particles(scene);
+    this.speedLines = new SpeedLines(scene, gfx.camera);
+    this.exhaustTimer = 0;
+    this.timeScale = 1; // < 1 during close-call slow motion
+    this.slowTimer = 0; // real seconds of slow motion left
 
     this.nearMisses = []; // reused every frame, no allocations
     this.time = 0;
@@ -123,6 +134,12 @@ export class TukTukRush {
     }
   }
 
+  /** ?debug only: jump the time of day (0 = afternoon, 1 = night). */
+  debugSetDayTime(t) {
+    this.dayTimeOverride = t;
+    this.dayCycle.set(t);
+  }
+
   steer(dir) {
     const from = this.player.steer(dir);
     if (from < 0) return;
@@ -136,6 +153,8 @@ export class TukTukRush {
     this.distance = 0;
     this.coins = 0;
     this.nearMissCount = 0;
+    this.combo = 0;
+    this.lastNearMissAt = -99;
     this.deliveries = 0;
     this.timeLeft = CONFIG.run.startTime;
   }
@@ -150,6 +169,11 @@ export class TukTukRush {
     this.delivery.reset();
     this.speed = CONFIG.speed.start;
     this.traffic.prepopulate(0, this.avoid);
+    this.particles.clear();
+    this.player.setPassenger(false);
+    this.timeScale = 1;
+    this.slowTimer = 0;
+    this.dayTimeOverride = null;
     this.state = 'playing';
     this.hud.showHud();
     this.platform.gameplayStart();
@@ -172,7 +196,13 @@ export class TukTukRush {
       this.player.kick(0.35);
       this.rig.addShake(1);
       this.audio.play('crash');
+      const p = this.player.object.position;
+      this.particles.burst(p.x, 0.9, p.z - 1.4, 26, { speed: 7, up: 5, gravity: 14, life: 0.7, size: 0.13, color: '#ffb02e' });
+      this.particles.burst(p.x, 0.6, p.z - 1.2, 10, { speed: 2.5, up: 1.5, life: 1.2, size: 0.45, grow: 0.8, color: '#6b6e75' });
     }
+    this.timeScale = 1;
+    this.slowTimer = 0;
+    this.player.setPassenger(false);
 
     const score = Math.floor(this.distance) + this.coins * CONFIG.score.coinValue;
     const prevBest = this.bestScore;
@@ -197,7 +227,16 @@ export class TukTukRush {
   }
 
   // ---------------------------------------------------------------- frame
-  update(dt) {
+  update(realDt) {
+    // Close-call slow motion: the world runs slower for a moment, timed in REAL seconds
+    // so the slow motion itself can't stretch. Camera shake keeps real time too.
+    if (this.slowTimer > 0) {
+      this.slowTimer -= realDt;
+      this.timeScale = CONFIG.nearMiss.slowScale;
+    } else {
+      this.timeScale += (1 - this.timeScale) * (1 - Math.exp(-10 * realDt));
+    }
+    const dt = realDt * this.timeScale;
     this.time += dt;
 
     if (this.state === 'playing') this.updatePlaying(dt);
@@ -217,7 +256,39 @@ export class TukTukRush {
     // Outside play, cars move with the road (everyone stops together after a crash).
     if (this.state !== 'playing') this.traffic.update(dt, this.speed, 0, false);
     this.player.update(dt, this.time, sf);
-    this.rig.update(dt, this.player.x, sf);
+    this.rig.update(realDt, this.player.x, sf);
+    this.updateAtmosphere(dt, sf);
+  }
+
+  /** Time of day, exhaust smoke, particles, speed lines and the engine sound. */
+  updateAtmosphere(dt, sf) {
+    const C = CONFIG.dayCycle;
+    let t = C.attract;
+    if (this.dayTimeOverride != null) t = this.dayTimeOverride;
+    else if (this.state !== 'start') t = C.start + (1 - C.start) * clamp01(this.elapsed / C.seconds);
+    this.dayCycle.set(t);
+    this.dayCycle.update();
+    this.player.setNight(this.dayCycle.night);
+
+    const moving = this.speed > 1;
+    if (moving && this.state !== 'over') {
+      this.exhaustTimer -= dt * (0.6 + sf);
+      if (this.exhaustTimer <= 0) {
+        this.exhaustTimer += 1 / CONFIG.effects.exhaustPerSecond;
+        const e = this.player.exhaustPosition(tmpVec);
+        const night = this.dayCycle.night;
+        this.particles.spawn(e.x, e.y, e.z, (Math.random() - 0.5) * 0.6, 0.5 + Math.random() * 0.4, 1.5, {
+          life: 0.7, size: 0.12, grow: 0.55, color: night > 0.5 ? '#5b5f73' : '#c9c6bf',
+        });
+      }
+    }
+    this.particles.update(dt, Math.max(0, this.speed));
+
+    const S = CONFIG.effects.speedLinesFrom;
+    const lines = this.state === 'playing' ? clamp01((sf - S) / (1 - S)) + (this.slowTimer > 0 ? 0.4 : 0) : 0;
+    this.speedLines.update(dt, Math.max(0, this.speed), clamp01(lines));
+
+    this.audio.setLoop('engine', { speed: this.state === 'start' ? 0.1 : sf, on: this.state === 'playing' || this.state === 'start' });
   }
 
   updatePlaying(dt) {
@@ -229,7 +300,7 @@ export class TukTukRush {
     this.traffic.update(dt, this.relSpeed, this.difficulty, true, this.avoid);
 
     const hit = checkTraffic(this.player, this.traffic.cars, this.nearMisses);
-    if (hit) {
+    if (hit && !this.god) {
       this.gameOver('crash');
       return;
     }
@@ -265,13 +336,16 @@ export class TukTukRush {
     switch (ev.type) {
       case 'pickedUp':
         this.audio.play('pickup');
+        this.player.setPassenger(true);
         this.ui.popup('Passenger on board!', cx, cy, 'big');
         break;
       case 'delivered': {
         const coins = D.coins + Math.floor(ev.secondsLeft * D.coinsPerSecondLeft);
         this.deliveries++;
         this.addCoins(coins);
+        this.player.setPassenger(false);
         this.timeLeft += D.timeBonus;
+        this.particles.burst(this.player.x, 1.4, 0.6, 18, { speed: 4, up: 5, gravity: 9, life: 0.9, size: 0.14, color: '#ffcf2e' });
         this.audio.play('delivered');
         this.rig.addShake(0.2);
         this.ui.popup(`Delivered! +${coins}  +${D.timeBonus}s`, cx, cy, 'big');
@@ -285,24 +359,34 @@ export class TukTukRush {
         break;
       case 'orderFailed':
         this.audio.play('fail');
+        this.player.setPassenger(false);
         this.ui.popup('Order failed', cx, cy, 'bad');
         break;
     }
   }
 
   onNearMiss(car) {
+    const N = CONFIG.nearMiss;
     this.nearMissCount++;
-    this.addCoins(CONFIG.nearMiss.coins);
-    this.rig.addShake(CONFIG.nearMiss.shake);
-    this.audio.play('nearmiss');
+    // Chained close calls build a combo that multiplies the coins.
+    this.combo = this.elapsed - this.lastNearMissAt < N.comboWindow ? Math.min(N.maxCombo, this.combo + 1) : 1;
+    this.lastNearMissAt = this.elapsed;
+    const coins = N.coins * this.combo;
+    this.addCoins(coins);
+    this.rig.addShake(N.shake);
+    this.rig.kickFov(N.fovKick);
+    this.slowTimer = N.slowSeconds; // newest close call restarts the slow motion
+    this.audio.play('nearmiss', { combo: this.combo });
+    const mx = (this.player.x + car.mesh.position.x) / 2;
+    this.particles.burst(mx, 1.2, 0, 8 + this.combo * 3, { speed: 3, up: 3, gravity: 6, life: 0.5, size: 0.1, color: this.combo > 1 ? '#ff7ad9' : '#ffe14d' });
     // Popup between the player and the car it just dodged.
-    const p = this.toScreen((this.player.x + car.mesh.position.x) / 2, 1.8, 0);
-    this.ui.popup(`+${CONFIG.nearMiss.coins} Close call!`, p.x, p.y);
+    const p = this.toScreen(mx, 1.8, 0);
+    this.ui.popup(this.combo > 1 ? `Close call x${this.combo}! +${coins}` : `+${coins} Close call!`, p.x, p.y, this.combo > 1 ? 'combo' : '');
   }
 
   addCoins(n) {
     this.coins += n;
-    this.audio.play('coin');
+    this.audio.play('coin', { pitch: 1 + Math.min(this.combo, 5) * 0.06 });
   }
 
   /** World position -> CSS pixel position, for popups. */
