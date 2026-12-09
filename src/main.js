@@ -37,8 +37,33 @@ loop.onPauseChange((paused) => {
   else audio.resume();
 });
 
+// Adaptive resolution: if a phone can't hold ~45 fps for 4 seconds of play, render fewer
+// pixels (pixel ratio 2 -> 1.5 -> 1). Pixel count is usually what limits phone GPUs.
+const RATIO_STEPS = [2, 1.5, 1];
+let slowTime = 0;
+let sampleTime = 0;
+let sampleFrames = 0;
+function adaptResolution(dt) {
+  if (game.state !== 'playing') { sampleTime = 0; sampleFrames = 0; return; }
+  sampleTime += dt;
+  sampleFrames++;
+  if (sampleTime < 1) return;
+  const fps = sampleFrames / sampleTime;
+  sampleTime = 0;
+  sampleFrames = 0;
+  slowTime = fps < 45 ? slowTime + 1 : 0;
+  const current = Math.min(gfx.maxPixelRatio, window.devicePixelRatio || 1);
+  const next = RATIO_STEPS.find((r) => r < current - 0.01);
+  if (slowTime >= 4 && next) {
+    gfx.setMaxPixelRatio(next);
+    slowTime = 0;
+    if (DEBUG) console.log(`[perf] low fps (${fps.toFixed(0)}), pixel ratio -> ${next}`);
+  }
+}
+
 loop.setUpdate((dt) => {
   game.update(dt);
+  adaptResolution(dt);
   gfx.render();
   fps?.tick(dt);
 });

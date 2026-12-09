@@ -46,6 +46,12 @@ export function createRenderer(canvas, { maxPixelRatio = 2, fov = 60, near = 0.1
     scene,
     camera,
     get width() { return width; },
+    get maxPixelRatio() { return maxPixelRatio; },
+    /** Lower (or raise) the pixel-ratio cap at runtime, e.g. when the device is too slow. */
+    setMaxPixelRatio(value) {
+      maxPixelRatio = value;
+      resize();
+    },
     get height() { return height; },
     /** Register a callback (width, height) that runs now and on every resize. */
     onResize(fn) {

@@ -30,6 +30,8 @@ npm run build     # outputs static files to dist/
 npm run preview   # serves dist/ locally to check the build
 ```
 
+**Slow phones:** if a run can't hold about 45 fps for 4 seconds, the game lowers its rendering resolution one step (pixel ratio 2 → 1.5 → 1). With `?debug` the console logs each step.
+
 `dist/` is fully static and uses relative paths (`base: './'`), so it works from any sub-folder or iframe.
 Current size: about **174 KB gzipped** (almost all of it Three.js). The GLTF loader is split into a
 separate chunk that only downloads once a model file is configured.
