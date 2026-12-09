@@ -63,7 +63,7 @@ export class TukTukRush {
     });
     this.hud.setMuted(audio.isMuted());
     audio.onChange((muted) => this.hud.setMuted(muted));
-    this.hud.showStart(this.bestScore);
+    this.hud.showStart(this.bestScore, this.totalCoins);
 
     // Tab hidden mid-run: show our pause screen. The loop has already stopped itself;
     // when the tab comes back, the player taps to resume instead of crashing straight away.
@@ -98,6 +98,12 @@ export class TukTukRush {
         else if (this.state === 'paused') this.resume();
       } else if (code === 'KeyR' && DEBUG && this.state === 'playing') this.debugRewarded();
     });
+  }
+
+  /** Short phone vibration (Android browsers; iPhone Safari has no vibration API). Off when muted. */
+  buzz(pattern) {
+    if (this.audio.isMuted() || typeof navigator === 'undefined' || !navigator.vibrate) return;
+    try { navigator.vibrate(pattern); } catch { /* some browsers block it in iframes */ }
   }
 
   toggleMute() {
@@ -197,6 +203,7 @@ export class TukTukRush {
       this.player.kick(0.35);
       this.rig.addShake(1);
       this.audio.play('crash');
+      this.buzz([60, 40, 120]);
       const p = this.player.object.position;
       this.particles.burst(p.x, 0.9, p.z - 1.4, 26, { speed: 7, up: 5, gravity: 14, life: 0.7, size: 0.13, color: '#ffb02e' });
       this.particles.burst(p.x, 0.6, p.z - 1.2, 10, { speed: 2.5, up: 1.5, life: 1.2, size: 0.45, grow: 0.8, color: '#6b6e75' });
@@ -380,6 +387,7 @@ export class TukTukRush {
     this.rig.kickFov(N.fovKick);
     this.slowTimer = N.slowSeconds; // newest close call restarts the slow motion
     this.audio.play('nearmiss', { combo: this.combo });
+    this.buzz(15 + this.combo * 5);
     const mx = (this.player.x + car.mesh.position.x) / 2;
     this.particles.burst(mx, 1.2, 0, 8 + this.combo * 3, { speed: 3, up: 3, gravity: 6, life: 0.5, size: 0.1, color: this.combo > 1 ? '#ff7ad9' : '#ffe14d' });
     // Popup between the player and the car it just dodged.

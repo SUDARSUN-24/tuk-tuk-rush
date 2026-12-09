@@ -104,8 +104,11 @@ export class Hud {
     this.muteBtn.setAttribute('aria-pressed', String(muted));
   }
 
-  showStart(best) {
-    this.startBest.textContent = best > 0 ? `Best: ${best}` : '';
+  showStart(best, totalCoins = 0) {
+    const parts = [];
+    if (best > 0) parts.push(`Best: ${best}`);
+    if (totalCoins > 0) parts.push(`Coins: ${totalCoins}`);
+    this.startBest.textContent = parts.join('  ·  ');
     this.ui.show('start');
     this.pauseBtn.hidden = true;
   }
