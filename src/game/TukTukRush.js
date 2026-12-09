@@ -9,7 +9,7 @@ import { armNearMisses, checkTraffic } from './collision.js';
 import { Hud } from './hud.js';
 import { DayCycle } from './dayCycle.js';
 import { Particles, SpeedLines } from './effects.js';
-import { registerSounds } from './sounds.js';
+import { registerSounds, registerRadio } from './sounds.js';
 import { Garage } from './garage.js';
 import { Obstacles } from './obstacles.js';
 import { Missions } from './missions.js';
@@ -45,6 +45,10 @@ export class TukTukRush {
     this.dayCycle = new DayCycle(scene, gfx.camera, { hemi, sun });
     this.dayCycle.set(CONFIG.dayCycle.attract);
     registerSounds(audio);
+    registerRadio(audio);
+    // Radio station (index into CONFIG.radio.stations), saved. Luk Thung FM by default.
+    const savedStation = Number(save.get('radio', 1));
+    this.radioIndex = Number.isInteger(savedStation) && savedStation >= 0 && savedStation < CONFIG.radio.stations.length ? savedStation : 1;
 
     this.road = new Road(scene);
     this.player = new Player(scene);
@@ -86,15 +90,17 @@ export class TukTukRush {
       onGarage: () => this.openGarage(),
       onHorn: (down) => (down ? this.hornDown() : this.hornUp()),
       onHaggle: () => this.lockHaggle(),
+      onRadio: () => this.nextStation(),
     });
     this.garage = new Garage(ui, save, {
-      onPreview: (id) => this.player.setSkin(id),
-      onBuy: (tuk) => this.onBuy(tuk),
+      onPreview: (p) => this.onGaragePreview(p),
+      onBuy: (item, tab) => this.onBuy(item, tab),
       onClose: () => this.closeGarage(),
       onDenied: () => { this.audio.play('fail'); this.rig.addShake(0.15); },
     });
     this.applyTukTuk();
     this.hud.setMuted(audio.isMuted());
+    this.hud.setRadio(CONFIG.radio.stations[this.radioIndex]);
     audio.onChange((muted) => this.hud.setMuted(muted));
     this.showStart();
 
@@ -132,8 +138,14 @@ export class TukTukRush {
     };
     input.on('left', () => side(-1));
     input.on('right', () => side(1));
-    input.on('up', () => { if (!common() && this.state === 'playing') this.stunts.spin(); });
-    input.on('down', () => { if (!common() && this.state === 'playing') this.brake(); });
+    input.on('up', () => {
+      if (this.state === 'garage' && !this.platform.isAdRunning()) this.garage.stepTab(-1);
+      else if (!common() && this.state === 'playing') this.stunts.spin();
+    });
+    input.on('down', () => {
+      if (this.state === 'garage' && !this.platform.isAdRunning()) this.garage.stepTab(1);
+      else if (!common() && this.state === 'playing') this.brake();
+    });
     input.on('tap', () => {
       if (this.state === 'playing' && this.passengers.haggle) this.lockHaggle();
       else common();
@@ -147,6 +159,7 @@ export class TukTukRush {
     input.on('key', ({ code }) => {
       if (this.platform.isAdRunning()) return;
       if (code === 'KeyM') this.toggleMute();
+      else if (code === 'KeyF') this.nextStation();
       else if (code === 'KeyH') this.hornDown();
       else if (this.state === 'garage' && (code === 'Escape' || code === 'Backspace' || code === 'KeyG')) this.closeGarage();
       else if (code === 'KeyG' && (this.state === 'start' || this.state === 'over')) this.openGarage();
@@ -207,9 +220,27 @@ export class TukTukRush {
   /** Paint and perks of the tuk-tuk the player drives. */
   applyTukTuk() {
     const tuk = this.garage.selected;
-    this.player.setSkin(tuk.id);
+    this.player.setSkin(tuk.id, this.garage.style);
     this.perk = tuk.perk;
     this.player.laneSpring = tuk.perk.laneSpring || CONFIG.player.laneSpring;
+    this.upgradeBonus = this.garage.upgradeBonus; // { boost, magnet, horn, brakes }
+  }
+
+  get hornReach() { return CONFIG.horn.reach + (this.upgradeBonus?.horn || 0); }
+
+  /** Garage browsing: show the paint/style, and play a horn when you look at it. */
+  onGaragePreview({ tab, item, style, tuktuk }) {
+    this.player.setSkin(tuktuk, style);
+    if (tab === 'horn') this.hornPreview = { id: item.id, t: 1.1 };
+  }
+
+  /** Radio: Off -> Luk Thung FM -> T-Pop 99 -> Off (button or F). */
+  nextStation() {
+    this.radioIndex = (this.radioIndex + 1) % CONFIG.radio.stations.length;
+    this.save.set('radio', this.radioIndex);
+    const st = CONFIG.radio.stations[this.radioIndex];
+    this.hud.setRadio(st);
+    this.ui.popup(`📻 ${st.name}`, this.gfx.width / 2, this.gfx.height * 0.2, 'horn');
   }
 
   openGarage() {
@@ -241,13 +272,15 @@ export class TukTukRush {
     this.showStart();
   }
 
-  onBuy(tuk) {
+  onBuy(item, tab = 'tuktuk') {
     this.audio.play('delivered');
     this.applyTukTuk();
+    if (tab === 'style') this.player.setSkin(this.garage.selectedId, this.garage.style);
     const x = this.player.x;
     this.particles.burst(x, 2.4, 0, 40, { speed: 5, up: 7, gravity: 9, life: 1.4, size: 0.16, color: '#ffcf2e' });
     this.particles.burst(x, 2.4, 0, 20, { speed: 4, up: 6, gravity: 9, life: 1.4, size: 0.14, color: '#ff7ad9' });
-    this.ui.popup(`${tuk.name} unlocked!`, this.gfx.width / 2, this.gfx.height * 0.18, 'big');
+    const text = tab === 'upgrade' ? `${item.name}: level ${this.garage.levels[item.id]}!` : `${item.name} unlocked!`;
+    this.ui.popup(text, this.gfx.width / 2, this.gfx.height * 0.18, 'big');
   }
 
   /**
@@ -278,7 +311,7 @@ export class TukTukRush {
     this.hud.hornUsed(CONFIG.horn.cooldown);
     if (this.state !== 'playing') return;
     // Honking at a police car is a bad idea.
-    const ahead = this.traffic.nearestAhead(this.player.lane, CONFIG.horn.reach);
+    const ahead = this.traffic.nearestAhead(this.player.lane, this.hornReach);
     if (ahead && ahead.kind === 'police' && !this.police.active) {
       this.police.start(this.player.lane);
       this.chases++;
@@ -287,13 +320,13 @@ export class TukTukRush {
       this.ui.popup('You honked at the POLICE!', p.x, p.y, 'bad');
       return;
     }
-    const car = this.traffic.honk(this.player.lane, this.relSpeed, this.avoid);
+    const car = this.traffic.honk(this.player.lane, this.relSpeed, this.avoid, this.hornReach);
     if (car) {
       this.honks++;
       const p = this.toScreen(car.x, 2.4, car.z);
       this.ui.popup('Make way!', p.x, p.y, 'horn');
     }
-    if (this.obstacles.elephantAhead(CONFIG.horn.reach)) {
+    if (this.obstacles.elephantAhead(this.hornReach)) {
       this.ui.popup('The elephant ignores your horn.', this.gfx.width / 2, this.gfx.height * 0.4, 'horn');
     }
     // Every sleeping dog in earshot wakes up and trots off the road.
@@ -577,7 +610,14 @@ export class TukTukRush {
     if (this.hornMinTime > 0) this.hornMinTime -= realDt;
     if (this.hornHeld && this.hornCooldown <= 0) this.honk(); // still holding: honk again
     const hornOn = (this.hornHeld || this.hornMinTime > 0) && this.state !== 'paused' && !this.platform.isAdRunning();
-    this.audio.setLoop('horn', { on: hornOn });
+    // The equipped horn sounds while held; browsing horns in the garage plays a preview.
+    const preview = this.hornPreview && this.hornPreview.t > 0 ? this.hornPreview : null;
+    if (preview) preview.t -= realDt;
+    for (const h of CONFIG.horns) {
+      const on = (hornOn && h.id === this.garage.hornId) || (preview !== null && h.id === preview.id);
+      this.audio.setLoop(`horn-${h.id}`, { on });
+    }
+    this.audio.setLoop('radio', { station: CONFIG.radio.stations[this.radioIndex].id });
     this.audio.setLoop('siren', { on: this.police.active && this.state === 'playing' });
     // Close-call slow motion: the world runs slower for a moment, timed in REAL seconds
     // so the slow motion itself can't stretch. Camera shake keeps real time too.
@@ -987,7 +1027,7 @@ export class TukTukRush {
     this.boostMul += (boostTarget - this.boostMul) * (1 - Math.exp(-4 * dt));
     this.brakeTimer = Math.max(0, this.brakeTimer - dt);
     this.brakeCooldown = Math.max(0, this.brakeCooldown - dt);
-    const brakeTarget = this.brakeTimer > 0 ? 1 - CONFIG.brake.strength : 1;
+    const brakeTarget = this.brakeTimer > 0 ? 1 - CONFIG.brake.strength - (this.upgradeBonus?.brakes || 0) : 1;
     this.brakeMul += (brakeTarget - this.brakeMul) * (1 - Math.exp(-(this.brakeTimer > 0 ? 9 : 4) * dt));
 
     if (pw.boost > 0) {

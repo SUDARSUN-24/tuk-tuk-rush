@@ -409,10 +409,10 @@ export class Traffic {
    * Horn: the nearest vehicle ahead in the player's lane pulls over, if it can do so safely
    * (far enough ahead, room next to it). Returns that vehicle, or null if nobody could move.
    */
-  honk(playerLane, relSpeed, avoid) {
+  honk(playerLane, relSpeed, avoid, reach = H.reach) {
     let best = null;
     for (const car of this.pool.active) {
-      if (car.lane !== playerLane || car.state !== 'cruise' || car.flying || car.kind === 'police' || car.z < -H.reach || car.z > 0) continue;
+      if (car.lane !== playerLane || car.state !== 'cruise' || car.flying || car.kind === 'police' || car.z < -reach || car.z > 0) continue;
       if (!this.farEnough(car, relSpeed, H.signal, this.timings(car).shift)) continue;
       if (!best || car.z > best.z) best = car;
     }

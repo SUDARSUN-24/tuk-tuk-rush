@@ -390,10 +390,55 @@ export const CONFIG = {
     },
   ],
 
+  /** Garage: Horns tab. Each horn is a held sound in sounds.js (horn-<id>). */
+  horns: [
+    { id: 'classic', name: 'Two-tone meep', price: 0, text: 'The classic tuk-tuk horn.' },
+    { id: 'bell', name: 'Bicycle bell', price: 120, text: 'Ring ring! Very polite.' },
+    { id: 'elephant', name: 'Elephant trumpet', price: 300, text: 'A brassy jungle bellow.' },
+    { id: 'boat', name: 'River-boat horn', price: 450, text: 'A deep Chao Phraya ferry blast.' },
+    { id: 'cucaracha', name: 'La Cucaracha', price: 600, text: 'The famous musical horn (old folk tune).' },
+  ],
+
+  /**
+   * Garage: Style tab. Works on any tuk-tuk. One underglow and one roof sticker at a time.
+   * Lucky 9: nine (kao) sounds like the Thai word for "step forward", so 9 is lucky.
+   */
+  styles: [
+    { id: 'glow-none', group: 'glow', name: 'No underglow', price: 0, text: 'Plain and simple.' },
+    { id: 'glow-pink', group: 'glow', name: 'Pink underglow', price: 150, color: '#ff3df0', text: 'Neon strips under the floor.' },
+    { id: 'glow-cyan', group: 'glow', name: 'Cyan underglow', price: 150, color: '#36f1ff', text: 'Neon strips under the floor.' },
+    { id: 'glow-lime', group: 'glow', name: 'Lime underglow', price: 150, color: '#7dff4a', text: 'Neon strips under the floor.' },
+    { id: 'glow-gold', group: 'glow', name: 'Gold underglow', price: 250, color: '#ffd23f', text: 'For true tuk-tuk royalty.' },
+    { id: 'sticker-none', group: 'sticker', name: 'No roof sticker', price: 0, text: 'Clean roof.' },
+    { id: 'sticker-elephant', group: 'sticker', name: 'Elephant sticker', price: 100, text: 'Thailand\'s national animal on your roof.' },
+    { id: 'sticker-lucky9', group: 'sticker', name: 'Lucky 9', price: 100, text: 'Nine (kao) sounds like "step forward".' },
+    { id: 'sticker-flowers', group: 'sticker', name: 'Flower power', price: 120, text: 'Frangipani and orchids.' },
+    { id: 'sticker-flag', group: 'sticker', name: 'Thai flag stripes', price: 150, text: 'Red, white and blue.' },
+  ],
+
+  /** Garage: Upgrades tab. Three levels each; `per` is added per level. */
+  upgrades: [
+    { id: 'boost', name: 'Longer nitro', text: '+1 s of Krating Daeng per level', prices: [150, 300, 600], per: 1 },
+    { id: 'magnet', name: 'Stronger magnet', text: '+2 s of coin magnet per level', prices: [120, 250, 500], per: 2 },
+    { id: 'horn', name: 'Louder horn', text: '+15 m horn reach per level', prices: [100, 220, 450], per: 15 },
+    { id: 'brakes', name: 'Better brakes', text: '+10% brake power per level', prices: [100, 200, 400], per: 0.1 },
+  ],
+
+  /** In-tuk-tuk radio: generated music, no files. */
+  radio: {
+    stations: [
+      { id: 'off', name: 'Radio off' },
+      { id: 'lukthung', name: 'Luk Thung FM', tempo: 104 },
+      { id: 'tpop', name: 'T-Pop 99', tempo: 120 },
+    ],
+    volume: 0.55, // relative to sound effects
+  },
+
   garage: {
     orbitSpeed: 0.35, // radians per second around the tuk-tuk
     orbitHeight: 2.6,
     orbitRadius: 7.4, // grows on narrow screens so the whole tuk-tuk fits
+    maxSide: 5.4, // metres sideways at most: the sidewalk ends at ~6.3, then buildings
     lookY: -0.7, // aim below the tuk-tuk so it sits in the top half, above the garage panel
     dayTime: 0.66, // the garage sits at dusk so neon trim and lights glow (see dayCycle)
     blend: 4, // how fast the camera moves between the chase view and the garage view

@@ -11,7 +11,45 @@ const P = CONFIG.player;
  * number plate and a little glowing roof sign. The garage shows it from all sides.
  * `paint` comes from CONFIG.tuktuks. Returns ONE merged geometry = 1 draw call.
  */
-function buildTukTukGeometry(paint) {
+/** Roof sticker, flat on the canopy top. "Up" for the picture is -z (away from the camera). */
+function addSticker(parts, id) {
+  const y = 2.145;
+  const flat = (w, d, x, z, color, glow = 0) => parts.push(box(w, 0.012, d, x, y, z, color, glow));
+  if (id === 'sticker-lucky9') {
+    // Seven-segment "9" in gold: top, upper sides, middle, right side, bottom.
+    const c = '#ffd23f';
+    flat(0.62, 0.12, 0, -0.6, c, 0.4);
+    flat(0.12, 0.6, -0.3, -0.3, c, 0.4);
+    flat(0.12, 0.6, 0.3, -0.3, c, 0.4);
+    flat(0.62, 0.12, 0, 0, c, 0.4);
+    flat(0.12, 0.6, 0.3, 0.3, c, 0.4);
+    flat(0.62, 0.12, 0, 0.6, c, 0.4);
+  } else if (id === 'sticker-elephant') {
+    const c = '#e9ecf1';
+    flat(0.7, 0.5, -0.05, 0, c); // body
+    flat(0.34, 0.36, 0.42, -0.12, c); // head
+    flat(0.1, 0.42, 0.6, 0.12, c); // trunk
+    for (const x of [-0.3, -0.12, 0.1, 0.24]) flat(0.12, 0.26, x, 0.36, c); // legs
+    flat(0.14, 0.24, 0.36, -0.18, '#c9ced6'); // ear
+  } else if (id === 'sticker-flowers') {
+    const petals = ['#ff8fb8', '#ffffff', '#c084fc', '#ffffff', '#ff8fb8'];
+    [[-0.35, -0.7], [0.3, -0.35], [-0.25, 0.05], [0.35, 0.45], [-0.3, 0.75]].forEach(([x, z], i) => {
+      for (const [dx, dz] of [[0.13, 0], [-0.13, 0], [0, 0.13], [0, -0.13]]) flat(0.15, 0.15, x + dx, z + dz, petals[i]);
+      flat(0.1, 0.1, x, z, '#ffd23f', 0.3);
+    });
+  } else if (id === 'sticker-flag') {
+    // Thai flag: red, white, blue (double width), white, red.
+    const bands = [['#c8102e', 1], ['#f5f5f5', 1], ['#1b2a6b', 2], ['#f5f5f5', 1], ['#c8102e', 1]];
+    let z = -1.08;
+    for (const [color, n] of bands) {
+      const d = (2.16 / 6) * n;
+      flat(1.26, d, 0, z + d / 2, color);
+      z += d;
+    }
+  }
+}
+
+function buildTukTukGeometry(paint, style = {}) {
   const body = paint.body;
   const trim = paint.trim;
   const trimGlow = paint.trimGlow || 0;
@@ -19,6 +57,8 @@ function buildTukTukGeometry(paint) {
   const seat = paint.seat;
   const [stripeA, stripeB] = paint.stripes;
   const extras = new Set(paint.extras || []);
+  const glowStyle = CONFIG.styles.find((s) => s.id === style.glow && s.color);
+  if (glowStyle) extras.delete('underglow'); // the chosen colour replaces built-in neon
   const parts = [
     blobShadow(1.75, 3.0),
     box(1.3, 0.14, 2.3, 0, 0.32, 0.1, '#2a2d33'), // floor
@@ -119,6 +159,13 @@ function buildTukTukGeometry(paint) {
     }
     parts.push(tiltedBox(0.16, 0.16, 0.02, 0, 0.92, 1.27, 0, 0, Math.PI / 4, '#ffd75e', 0.5));
   }
+  if (glowStyle) {
+    parts.push(box(0.05, 0.05, 2.1, -0.64, 0.22, 0.1, glowStyle.color, 1.8));
+    parts.push(box(0.05, 0.05, 2.1, 0.64, 0.22, 0.1, glowStyle.color, 1.8));
+    parts.push(box(1.2, 0.05, 0.05, 0, 0.22, 1.2, glowStyle.color, 1.8));
+    parts.push(box(0.6, 0.05, 0.05, 0, 0.22, -1.2, glowStyle.color, 1.8));
+  }
+  if (style.sticker) addSticker(parts, style.sticker);
   return merge(parts);
 }
 
@@ -252,14 +299,15 @@ export class Player {
     this.passenger.visible = false;
   }
 
-  geometryFor(tuk) {
-    if (!this.geometries.has(tuk.id)) this.geometries.set(tuk.id, buildTukTukGeometry(tuk.paint));
-    return this.geometries.get(tuk.id);
+  geometryFor(tuk, style = {}) {
+    const key = `${tuk.id}|${style.glow || ''}|${style.sticker || ''}`;
+    if (!this.geometries.has(key)) this.geometries.set(key, buildTukTukGeometry(tuk.paint, style));
+    return this.geometries.get(key);
   }
 
-  /** Repaint the tuk-tuk with a garage scheme (by id). */
-  setSkin(id) {
-    this.body.geometry = this.geometryFor(tuktukById(id));
+  /** Repaint the tuk-tuk: a garage scheme (by id) plus style { glow, sticker }. */
+  setSkin(id, style = {}) {
+    this.body.geometry = this.geometryFor(tuktukById(id), style);
   }
 
   passengerGeometry(type) {

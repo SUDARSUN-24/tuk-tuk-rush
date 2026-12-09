@@ -8,6 +8,7 @@ import { el } from '../core/ui.js';
 const ICONS = {
   soundOn: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
   soundOff: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  radio: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3" y="8" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="15.5" cy="14" r="3" fill="currentColor"/><path d="M6 12h5M6 15.5h5M7 8l9-5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   pause: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>',
 };
 
@@ -24,7 +25,7 @@ function iconButton(label, onClick) {
 }
 
 export class Hud {
-  constructor(ui, { onMuteToggle, onPause, onPlayAgain, onGarage, onHorn, onHaggle }) {
+  constructor(ui, { onMuteToggle, onPause, onPlayAgain, onGarage, onHorn, onHaggle, onRadio }) {
     this.ui = ui;
     this.last = {};
 
@@ -193,8 +194,15 @@ export class Hud {
     this.muteBtn = iconButton('Toggle sound', onMuteToggle);
     this.pauseBtn = iconButton('Pause', onPause);
     this.pauseBtn.innerHTML = ICONS.pause;
-    corner.append(this.pauseBtn, this.muteBtn);
+    this.radioBtn = iconButton('Radio (F)', onRadio);
+    this.radioBtn.innerHTML = ICONS.radio;
+    corner.append(this.pauseBtn, this.radioBtn, this.muteBtn);
     ui.root.appendChild(corner);
+  }
+
+  setRadio(station) {
+    this.radioBtn.classList.toggle('off', station.id === 'off');
+    this.radioBtn.setAttribute('aria-label', `Radio: ${station.name} (F)`);
   }
 
   setMuted(muted) {

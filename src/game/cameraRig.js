@@ -110,7 +110,9 @@ export class CameraRig {
       // Smoothstep so the move starts and ends gently.
       const b = this.showBlend * this.showBlend * (3 - 2 * this.showBlend);
       const lerp = (a, c) => a + (c - a) * b;
-      px = lerp(px, playerX - Math.sin(this.orbit) * r);
+      // Elliptical orbit: sideways it never goes past the sidewalk (beyond it the camera
+      // would end up inside the shophouses and the screen goes black).
+      px = lerp(px, playerX - Math.sin(this.orbit) * Math.min(r, G.maxSide));
       py = lerp(py, G.orbitHeight);
       pz = lerp(pz, -Math.cos(this.orbit) * r);
       lx = lerp(lx, playerX);

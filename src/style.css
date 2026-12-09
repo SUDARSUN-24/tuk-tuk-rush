@@ -580,3 +580,45 @@ html, body {
 .lightning-flash { position: absolute; inset: 0; pointer-events: none; background: #eef4ff; animation: bolt 0.5s ease-out forwards; }
 @keyframes bolt { 0% { opacity: 0.4; } 15% { opacity: 0.08; } 25% { opacity: 0.3; } 100% { opacity: 0; } } /* soft: no harsh full-white strobe */
 @media (prefers-reduced-motion: reduce) { .lightning-flash { animation-duration: 0.01s; } }
+
+/* ---------- garage tabs, radio ---------- */
+.garage-tabs { display: flex; gap: 6px; align-self: stretch; justify-content: center; flex-wrap: wrap; }
+.garage-tab {
+  min-height: 36px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.14);
+  color: var(--paper);
+  font: 800 14px var(--font);
+  cursor: pointer;
+}
+.garage-tab.on { background: var(--accent); color: var(--ink); }
+.icon-btn.off { opacity: 0.5; }
+.hud-row { padding-right: 156px; } /* room for three corner buttons */
+
+/* Short landscape phones: a compact garage panel so the tuk-tuk stays visible above it. */
+@media (max-height: 480px) {
+  .screen.garage { padding-top: calc(8px + var(--safe-top)); padding-bottom: calc(8px + var(--safe-bottom)); }
+  .garage-title { font-size: 24px !important; }
+  .garage-panel { gap: 4px; width: min(560px, 100%); }
+  .garage-tabs { gap: 4px; }
+  .garage-tab { min-height: 30px; padding: 4px 10px; font-size: 13px; }
+  .garage-name { font-size: 20px; }
+  .garage-perk { font-size: 13px; }
+  .garage-dots { margin-top: 4px; }
+  .arrow-btn { width: 42px; height: 42px; font-size: 28px; }
+  .garage .btn:not(.btn-secondary) { min-height: 40px; padding: 6px 20px; font-size: 18px; margin-top: 2px; }
+  .garage-note { display: none; }
+  .garage .btn-secondary {
+    position: absolute;
+    top: calc(10px + var(--safe-top));
+    left: 50%;
+    transform: translateX(-50%);
+    min-width: 0;
+    min-height: 36px;
+    margin: 0;
+    padding: 4px 18px;
+    font-size: 15px;
+  }
+}
