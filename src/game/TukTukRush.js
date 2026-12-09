@@ -255,6 +255,12 @@ export class TukTukRush {
       this.overDelay -= dt;
       if (this.overDelay <= 0) {
         this.hud.showOver(this.result);
+        if (this.result.isNewBest) {
+          // Celebrate a new best: fanfare + gold confetti above the tuk-tuk.
+          this.audio.play('delivered');
+          this.particles.burst(this.player.x, 2.5, -1, 40, { speed: 5, up: 7, gravity: 9, life: 1.4, size: 0.16, color: '#ffcf2e' });
+          this.particles.burst(this.player.x, 2.5, -1, 20, { speed: 4, up: 6, gravity: 9, life: 1.4, size: 0.14, color: '#ff7ad9' });
+        }
         this.overShownAt = this.time;
       }
     }
