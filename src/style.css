@@ -687,3 +687,19 @@ html, body {
   text-align: center;
   pointer-events: none;
 }
+
+/* ---------- settings / how to play ---------- */
+.screen.settings, .screen.howto { background: rgba(20, 28, 45, 0.9); justify-content: flex-start; overflow-y: auto; gap: 10px; }
+.menu-title { color: var(--accent); }
+.settings-list { display: flex; flex-direction: column; gap: 8px; width: min(480px, 100%); }
+.set-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: center; min-height: 44px; padding: 4px 10px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); text-align: left; font-weight: 800; pointer-events: auto; }
+.set-label { font-size: 15px; }
+.set-value { font-size: 13px; min-width: 3em; text-align: right; opacity: 0.85; }
+.set-slider { width: min(180px, 40vw); accent-color: var(--accent); }
+.set-choice { min-width: 0 !important; min-height: 38px !important; margin: 0 !important; padding: 4px 14px !important; font-size: 15px !important; }
+.howto-list { display: flex; flex-direction: column; gap: 8px; width: min(560px, 100%); text-align: left; }
+.howto-item { padding: 8px 12px; border-radius: 12px; background: rgba(255, 255, 255, 0.06); }
+.howto-head { font-weight: 900; color: var(--accent); }
+.howto-text { font-size: 14px; font-weight: 600; line-height: 1.35; margin-top: 2px; }
+.hud-row { padding-right: 208px; } /* four corner buttons */
+.screen.pause .btn { margin-top: 4px; }

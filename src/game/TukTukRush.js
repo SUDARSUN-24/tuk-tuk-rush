@@ -24,6 +24,7 @@ import { Ghost } from './ghost.js';
 import { LeaderboardScreen } from './leaderboardScreen.js';
 import { makeScoreCard } from './scoreCard.js';
 import { Tips } from './tips.js';
+import { SettingsScreen, HowToScreen } from './menus.js';
 import { DEBUG } from '../core/debug.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -102,6 +103,9 @@ export class TukTukRush {
       onDaily: () => this.startDaily(),
       onLeaderboard: () => this.openLeaderboard(),
       onShare: () => this.shareCard(),
+      onSettings: () => { if (this.state === 'playing') this.pause(); this.openMenu('settings'); },
+      onHowTo: () => this.openMenu('howto'),
+      onResume: () => this.resume(),
     });
     this.garage = new Garage(ui, save, {
       onPreview: (p) => this.onGaragePreview(p),
@@ -115,6 +119,23 @@ export class TukTukRush {
       onNameSaved: (name, msg) => this.onNameSaved(msg),
     });
     this.tips = new Tips(save, this.hud);
+    this.settings = new SettingsScreen(ui, {
+      getVolume: (bus) => this.audio.getVolume(bus),
+      setVolume: (bus, v) => this.audio.setVolume(bus, v),
+      getStation: () => CONFIG.radio.stations[this.radioIndex].id,
+      nextStation: () => this.nextStation(),
+      getVibration: () => this.save.get('vibration', true) !== false,
+      setVibration: (on) => this.save.set('vibration', Boolean(on)),
+      getGraphics: () => this.graphics,
+      setGraphics: (mode) => this.setGraphics(mode),
+      resetTips: () => this.tips.resetAll(),
+      onClose: () => this.closeMenu(),
+    });
+    this.howto = new HowToScreen(ui, () => this.closeMenu());
+    const g = save.get('graphics', 'auto');
+    this.graphics = ['auto', 'high', 'low'].includes(g) ? g : 'auto';
+    this.autoLow = false;
+    this.applyGraphics();
     this.hud.attachNameBox(this.lbScreen.buildNameBox('over-name'));
     this.hud.setMuted(audio.isMuted());
     this.hud.setRadio(CONFIG.radio.stations[this.radioIndex]);
@@ -144,12 +165,14 @@ export class TukTukRush {
     // Handles "any input" states. Returns true if the input was used up.
     const common = () => {
       if (this.platform.isAdRunning()) return true; // ignore everything during ads
+      if (this.menuOpen) return true; // Settings / How to play have their own buttons
       if (this.state === 'garage' || this.state === 'leaderboard') return true; // own controls
       if (this.state === 'start') { this.startRun(); return true; }
       if (this.state === 'paused') { this.resume(); return true; }
       return false;
     };
     const side = (dir) => {
+      if (this.menuOpen) return;
       if (this.state === 'garage' && !this.platform.isAdRunning()) this.garageStep(dir);
       else if (!common() && this.state === 'playing') this.steer(dir);
     };
@@ -175,6 +198,7 @@ export class TukTukRush {
     input.on('keyup', ({ code }) => { if (code === 'KeyH' || code === '*') this.hornUp(); });
     input.on('key', ({ code }) => {
       if (this.platform.isAdRunning()) return;
+      if (this.menuOpen) { if (code === 'Escape' || code === 'Backspace') this.closeMenu(); return; }
       if (code === 'KeyM') this.toggleMute();
       else if (code === 'KeyF') this.nextStation();
       else if (code === 'KeyH') this.hornDown();
@@ -191,7 +215,8 @@ export class TukTukRush {
 
   /** Short phone vibration (Android browsers; iPhone Safari has no vibration API). Off when muted. */
   buzz(pattern) {
-    if (this.audio.isMuted() || typeof navigator === 'undefined' || !navigator.vibrate) return;
+    if (this.audio.isMuted() || this.save.get('vibration', true) === false) return;
+    if (typeof navigator === 'undefined' || !navigator.vibrate) return;
     try { navigator.vibrate(pattern); } catch { /* some browsers block it in iframes */ }
   }
 
@@ -233,6 +258,56 @@ export class TukTukRush {
   debugSetDayTime(t) {
     this.dayTimeOverride = t;
     this.dayCycle.set(t);
+  }
+
+  // ---------------------------------------------------------------- menus
+  /** Settings / How to play, from the start screen or the pause screen. */
+  openMenu(name) {
+    if (this.menuOpen || (this.state !== 'start' && this.state !== 'paused' && this.state !== 'over')) return;
+    this.menuOpen = name;
+    this.menuFrom = this.state;
+    if (name === 'settings') this.settings.open();
+    this.ui.show(name); // hides the pause screen too
+    this.hud.pauseBtn.hidden = true;
+  }
+
+  closeMenu() {
+    if (!this.menuOpen) return;
+    this.menuOpen = null;
+    if (this.menuFrom === 'paused') {
+      this.ui.show('hud');
+      this.hud.showPause(true);
+    } else if (this.menuFrom === 'over' && this.result) {
+      this.hud.showOver(this.result);
+    } else {
+      this.showStart();
+    }
+  }
+
+  /** Graphics: auto (High, drops to Low effects if the device struggles), high, low. */
+  setGraphics(mode) {
+    this.graphics = mode;
+    this.save.set('graphics', mode);
+    this.autoLow = false;
+    this.applyGraphics();
+  }
+
+  get lowFx() { return this.graphics === 'low' || (this.graphics === 'auto' && this.autoLow); }
+
+  applyGraphics() {
+    const low = this.lowFx;
+    this.particles.density = low ? 0.5 : 1;
+    this.director.setLowDetail(low);
+    if (this.graphics === 'low') this.gfx.setMaxPixelRatio(1);
+    else if (this.graphics === 'high') this.gfx.setMaxPixelRatio(2);
+  }
+
+  /** Called by the adaptive-resolution check when even pixel ratio 1 is too slow. */
+  onStillSlow() {
+    if (this.graphics !== 'auto' || this.autoLow) return false;
+    this.autoLow = true;
+    this.applyGraphics();
+    return true;
   }
 
   // ---------------------------------------------------------------- garage
@@ -844,7 +919,7 @@ export class TukTukRush {
     this.player.setNight(this.dayCycle.night);
 
     const moving = this.speed > 1;
-    if (moving && this.state !== 'over' && this.state !== 'garage') { // no smoke clouding the showcase
+    if (moving && !this.lowFx && this.state !== 'over' && this.state !== 'garage') { // no smoke clouding the showcase
       this.exhaustTimer -= dt * (0.6 + sf);
       if (this.exhaustTimer <= 0) {
         this.exhaustTimer += 1 / CONFIG.effects.exhaustPerSecond;
@@ -859,7 +934,8 @@ export class TukTukRush {
 
     const S = CONFIG.effects.speedLinesFrom;
     const nitro = this.state === 'playing' && this.powers.boost > 0;
-    const lines = this.state === 'playing' ? clamp01((sf - S) / (1 - S)) + (this.slowTimer > 0 ? 0.4 : 0) + (nitro ? 0.8 : 0) : 0;
+    let lines = this.state === 'playing' ? clamp01((sf - S) / (1 - S)) + (this.slowTimer > 0 ? 0.4 : 0) + (nitro ? 0.8 : 0) : 0;
+    if (this.lowFx) lines = 0; // Low graphics: no speed lines
     this.speedLines.update(dt, Math.max(0, this.speed), clamp01(lines));
 
     const idle = this.state === 'start' || this.state === 'garage';

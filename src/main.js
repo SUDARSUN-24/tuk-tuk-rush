@@ -54,10 +54,14 @@ function adaptResolution(dt) {
   slowTime = fps < 45 ? slowTime + 1 : 0;
   const current = Math.min(gfx.maxPixelRatio, window.devicePixelRatio || 1);
   const next = RATIO_STEPS.find((r) => r < current - 0.01);
-  if (slowTime >= 4 && next) {
+  if (slowTime >= 4 && next && game.graphics !== 'high') {
     gfx.setMaxPixelRatio(next);
     slowTime = 0;
     if (DEBUG) console.log(`[perf] low fps (${fps.toFixed(0)}), pixel ratio -> ${next}`);
+  } else if (slowTime >= 6 && !next) {
+    // Already at pixel ratio 1 and still slow: fewer effects (Graphics: Auto only).
+    if (game.onStillSlow() && DEBUG) console.log(`[perf] still slow (${fps.toFixed(0)} fps): low effects`);
+    slowTime = 0;
   }
 }
 

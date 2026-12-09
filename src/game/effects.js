@@ -61,6 +61,7 @@ export class Particles {
 
   /** A burst of `count` particles flying out from a point. */
   burst(x, y, z, count, { speed = 6, up = 3, ...opts } = {}) {
+    count = Math.ceil(count * (this.density ?? 1)); // Low graphics: fewer particles
     for (let k = 0; k < count; k++) {
       const a = Math.random() * Math.PI * 2;
       const s = speed * (0.4 + Math.random() * 0.6);

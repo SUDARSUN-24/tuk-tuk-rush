@@ -103,8 +103,15 @@ export class Events {
   constructor(scene, camera) {
     this.sky = new SkyLanterns(scene);
     this.rain = new Rain(scene, camera);
+    this.setLowDetail(false);
     this.events = [];
     this.reset();
+  }
+
+  /** Low graphics: half the rain streaks and sky lanterns. */
+  setLowDetail(low) {
+    this.rain.mesh.count = low ? DROPS / 2 : DROPS;
+    this.sky.mesh.count = low ? LANTERNS / 2 : LANTERNS;
   }
 
   reset() {

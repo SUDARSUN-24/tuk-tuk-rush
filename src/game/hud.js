@@ -8,6 +8,7 @@ import { el } from '../core/ui.js';
 const ICONS = {
   soundOn: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 8.5a5 5 0 0 1 0 7M18.5 6a8.5 8.5 0 0 1 0 12" stroke="currentColor" stroke-width="2" fill="none" stroke-linecap="round"/></svg>',
   soundOff: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M4 9h4l5-4v14l-5-4H4z"/><path d="M16 9l6 6M22 9l-6 6" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
+  gear: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M10.3 2h3.4l.5 2.6 1.8.8 2.2-1.5 2.4 2.4-1.5 2.2.8 1.8 2.6.5v3.4l-2.6.5-.8 1.8 1.5 2.2-2.4 2.4-2.2-1.5-1.8.8-.5 2.6h-3.4l-.5-2.6-1.8-.8-2.2 1.5-2.4-2.4 1.5-2.2-.8-1.8L2 13.7v-3.4l2.6-.5.8-1.8-1.5-2.2 2.4-2.4 2.2 1.5 1.8-.8zM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></svg>',
   radio: '<svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><rect x="3" y="8" width="18" height="12" rx="2" fill="none" stroke="currentColor" stroke-width="2"/><circle cx="15.5" cy="14" r="3" fill="currentColor"/><path d="M6 12h5M6 15.5h5M7 8l9-5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>',
   pause: '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M6 5h4v14H6zM14 5h4v14h-4z"/></svg>',
 };
@@ -25,7 +26,7 @@ function iconButton(label, onClick) {
 }
 
 export class Hud {
-  constructor(ui, { onMuteToggle, onPause, onPlayAgain, onGarage, onHorn, onHaggle, onRadio, onDaily, onLeaderboard, onShare }) {
+  constructor(ui, { onMuteToggle, onPause, onPlayAgain, onGarage, onHorn, onHaggle, onRadio, onDaily, onLeaderboard, onShare, onSettings, onHowTo, onResume }) {
     this.ui = ui;
     this.last = {};
 
@@ -58,7 +59,8 @@ export class Hud {
     this.dailyBtn = actionBtn('Daily challenge', onDaily, 'daily-btn');
     this.installBtn = actionBtn('Install app', () => this.installFn && this.installFn(), 'install-btn');
     this.installBtn.hidden = true;
-    actions.append(this.dailyBtn, actionBtn('Leaderboard', onLeaderboard), this.installBtn);
+    this.lbStartBtn = actionBtn('Leaderboard', onLeaderboard);
+    actions.append(this.dailyBtn, this.lbStartBtn, actionBtn('How to play', onHowTo), this.installBtn);
     this.missionList = el('div', 'missions');
     start.append(title, el('div', 'tap-to-start text-shadow', 'Tap to start'), hint, this.startBest, actions, startGarage.b, this.missionList);
     this.onLeaderboard = onLeaderboard;
@@ -172,7 +174,15 @@ export class Hud {
 
     // ---------- pause ----------
     const pause = el('div', 'pause');
-    pause.append(el('h2', 'text-shadow', 'Paused'), el('div', 'tap-to-start text-shadow', 'Tap to resume'));
+    const pauseBtns = el('div', 'start-actions');
+    const pBtn = (text, fn, cls = 'btn btn-secondary') => {
+      const b = el('button', cls, text);
+      b.type = 'button';
+      b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
+      return b;
+    };
+    pauseBtns.append(pBtn('Settings', onSettings), pBtn('How to play', onHowTo));
+    pause.append(el('h2', 'text-shadow', 'Paused'), pBtn('Resume', onResume, 'btn'), pauseBtns, el('div', 'key-hint', 'or tap anywhere / press P'));
     ui.addScreen('pause', pause);
 
     // ---------- game over ----------
@@ -228,7 +238,9 @@ export class Hud {
     this.pauseBtn.innerHTML = ICONS.pause;
     this.radioBtn = iconButton('Radio (F)', onRadio);
     this.radioBtn.innerHTML = ICONS.radio;
-    corner.append(this.pauseBtn, this.radioBtn, this.muteBtn);
+    this.settingsBtn = iconButton('Settings', onSettings);
+    this.settingsBtn.innerHTML = ICONS.gear;
+    corner.append(this.pauseBtn, this.settingsBtn, this.radioBtn, this.muteBtn);
     ui.root.appendChild(corner);
   }
 

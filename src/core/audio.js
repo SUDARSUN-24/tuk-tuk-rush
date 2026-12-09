@@ -16,6 +16,8 @@
  * Sound is audible only when both are off. Both act on one master gain, ramped
  * over a few ms so muting never clicks.
  */
+const clamp01 = (v) => (Number.isFinite(v) ? Math.max(0, Math.min(1, v)) : 1);
+
 export function createAudio(save, { master = 0.6 } = {}) {
   let muted = Boolean(save.get('muted', false));
   let suspendCount = 0;
@@ -26,6 +28,12 @@ export function createAudio(save, { master = 0.6 } = {}) {
   let ctx = null;
   let out = null;
   let noiseBuffer = null;
+  // Buses: every sound goes through one, so the player can set music and effects
+  // separately. Volumes (0..1) are saved.
+  const BUSES = ['sfx', 'music'];
+  const savedVol = save.get('volumes', {}) || {};
+  const volumes = Object.fromEntries(BUSES.map((b) => [b, clamp01(Number(savedVol[b] ?? 1))]));
+  const buses = {};
 
   const notify = () => { for (const fn of listeners) fn(muted); };
   const audible = () => !muted && suspendCount === 0;
@@ -49,11 +57,16 @@ export function createAudio(save, { master = 0.6 } = {}) {
       limiter.attack.value = 0.003;
       limiter.release.value = 0.15;
       out.connect(limiter).connect(ctx.destination);
+      for (const b of BUSES) {
+        buses[b] = ctx.createGain();
+        buses[b].gain.value = volumes[b];
+        buses[b].connect(out);
+      }
       // One second of white noise, shared by every noisy sound.
       noiseBuffer = ctx.createBuffer(1, ctx.sampleRate, ctx.sampleRate);
       const data = noiseBuffer.getChannelData(0);
       for (let i = 0; i < data.length; i++) data[i] = Math.random() * 2 - 1;
-      for (const [name, recipe] of loopRecipes) loops.set(name, recipe(api.kit()));
+      for (const [name, { recipe, bus }] of loopRecipes) loops.set(name, recipe(api.kit(bus)));
       applyGain();
     }
     if (ctx.state === 'suspended') ctx.resume();
@@ -63,16 +76,25 @@ export function createAudio(save, { master = 0.6 } = {}) {
   }
 
   const api = {
-    /** Everything a recipe needs: the context, the output node and shared noise. */
-    kit() { return { ctx, out, noise: noiseBuffer, now: ctx.currentTime }; },
+    /** Everything a recipe needs: the context, its bus as output and shared noise. */
+    kit(bus = 'sfx') { return { ctx, out: buses[bus] || out, noise: noiseBuffer, now: ctx.currentTime }; },
 
-    /** register('coin', (kit, opts) => { ...build nodes... }) */
-    register(name, recipe) { recipes.set(name, recipe); },
+    /** register('coin', (kit, opts) => { ...build nodes... }, { bus: 'sfx' }) */
+    register(name, recipe, { bus = 'sfx' } = {}) { recipes.set(name, { recipe, bus }); },
 
-    /** registerLoop('engine', (kit) => ({ set(params) {}, stop() {} })) */
-    registerLoop(name, recipe) {
-      loopRecipes.set(name, recipe);
-      if (ctx) loops.set(name, recipe(api.kit()));
+    /** registerLoop('engine', (kit) => ({ set(params) {} }), { bus: 'sfx' | 'music' }) */
+    registerLoop(name, recipe, { bus = 'sfx' } = {}) {
+      loopRecipes.set(name, { recipe, bus });
+      if (ctx) loops.set(name, recipe(api.kit(bus)));
+    },
+
+    /** Volume 0..1 of a bus ('sfx' or 'music'); saved. */
+    getVolume(bus) { return volumes[bus] ?? 1; },
+    setVolume(bus, v) {
+      if (!(bus in volumes)) return;
+      volumes[bus] = clamp01(Number(v));
+      save.set('volumes', { ...volumes });
+      if (ctx && buses[bus]) buses[bus].gain.setTargetAtTime(volumes[bus], ctx.currentTime, 0.03);
     },
 
     /** Update a loop's parameters (does nothing before the first gesture). */
@@ -81,8 +103,8 @@ export function createAudio(save, { master = 0.6 } = {}) {
     /** Play a named sound effect; opts go to the recipe (e.g. { pitch: 1.2 }). */
     play(name, opts = {}) {
       if (!ctx || !audible()) return;
-      const recipe = recipes.get(name);
-      if (recipe) recipe(api.kit(), opts);
+      const entry = recipes.get(name);
+      if (entry) entry.recipe(api.kit(entry.bus), opts);
     },
     isMuted() { return muted; },
     isAudible() { return audible(); },

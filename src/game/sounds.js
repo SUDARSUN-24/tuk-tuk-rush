@@ -433,7 +433,7 @@ export function registerRadio(audio) {
         }
       },
     };
-  });
+  }, { bus: 'music' });
 }
 
 function lcg(seed) {
