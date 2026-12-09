@@ -1,0 +1,10 @@
+# Cloudflare Pages project config (static game in dist/ + Pages Functions in functions/).
+name = "tuk-tuk-rush"
+pages_build_output_dir = "dist"
+compatibility_date = "2026-12-01"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "tuk-tuk-rush-db"
+database_id = "00000000-0000-0000-0000-000000000000" # replaced with the real id after `wrangler d1 create`
+migrations_dir = "migrations"

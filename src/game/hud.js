@@ -25,7 +25,7 @@ function iconButton(label, onClick) {
 }
 
 export class Hud {
-  constructor(ui, { onMuteToggle, onPause, onPlayAgain, onGarage, onHorn, onHaggle, onRadio }) {
+  constructor(ui, { onMuteToggle, onPause, onPlayAgain, onGarage, onHorn, onHaggle, onRadio, onDaily, onLeaderboard }) {
     this.ui = ui;
     this.last = {};
 
@@ -47,8 +47,19 @@ export class Hud {
     };
     const startGarage = garageButton();
     this.startGarageBadge = startGarage.badge;
+    // Daily challenge + leaderboard buttons.
+    const actions = el('div', 'start-actions');
+    const actionBtn = (text, fn, cls = '') => {
+      const b = el('button', `btn btn-secondary ${cls}`, text);
+      b.type = 'button';
+      b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
+      return b;
+    };
+    this.dailyBtn = actionBtn('Daily challenge', onDaily, 'daily-btn');
+    actions.append(this.dailyBtn, actionBtn('Leaderboard', onLeaderboard));
     this.missionList = el('div', 'missions');
-    start.append(title, el('div', 'tap-to-start text-shadow', 'Tap to start'), hint, this.startBest, startGarage.b, this.missionList);
+    start.append(title, el('div', 'tap-to-start text-shadow', 'Tap to start'), hint, this.startBest, actions, startGarage.b, this.missionList);
+    this.onLeaderboard = onLeaderboard;
     ui.addScreen('start', start);
 
     // ---------- HUD ----------
@@ -146,9 +157,12 @@ export class Hud {
     this.flashEl = el('div', 'camera-flash');
     this.flashEl.hidden = true;
     this.flashEl.addEventListener('animationend', () => { this.flashEl.hidden = true; });
+    this.ghostChip = el('div', 'ghost-chip');
+    this.ghostChip.hidden = true;
     this.toast = el('div', 'mission-toast');
     this.toast.hidden = true;
     this.toast.addEventListener('animationend', () => { this.toast.hidden = true; });
+    districtBar.append(this.ghostChip);
     hud.append(row, this.powerRow, districtBar, this.order, this.banner, this.stuntPrompt, this.chaseChip, this.hornBtn, this.toast, this.haggle, this.ridePrompt, this.flashEl, this.splashEl, this.boltEl);
     ui.addScreen('hud', hud);
 
@@ -168,6 +182,11 @@ export class Hud {
     this.playAgainBtn.type = 'button';
     this.playAgainBtn.addEventListener('click', (e) => { e.stopPropagation(); onPlayAgain(); });
     const overGarage = garageButton();
+    this.onlineLine = el('div', 'online-line');
+    this.overLbBtn = el('button', 'btn btn-secondary', 'Leaderboard');
+    this.overLbBtn.type = 'button';
+    this.overLbBtn.addEventListener('click', (e) => { e.stopPropagation(); onLeaderboard(); });
+    this.overNameSlot = el('div', 'over-name-slot');
     this.overGarageBadge = overGarage.badge;
     this.unlockHint = el('div', 'unlock-hint', 'Enough coins for a new tuk-tuk!');
     over.append(
@@ -178,9 +197,11 @@ export class Hud {
       this.overStats,
       this.overMissions,
       this.unlockHint,
+      this.onlineLine,
+      this.overNameSlot,
       this.playAgainBtn,
-      overGarage.b,
-      el('div', 'key-hint', 'Space / Enter: play again  ·  G: garage'),
+      (() => { const row = el('div', 'over-row'); row.append(overGarage.b, this.overLbBtn); return row; })(),
+      el('div', 'key-hint', 'Space / Enter: play again  ·  G: garage  ·  L: leaderboard'),
     );
     ui.addScreen('over', over);
 
@@ -198,6 +219,35 @@ export class Hud {
     this.radioBtn.innerHTML = ICONS.radio;
     corner.append(this.pauseBtn, this.radioBtn, this.muteBtn);
     ui.root.appendChild(corner);
+  }
+
+  attachNameBox(box) {
+    this.nameBox = box;
+    this.overNameSlot.append(box.root);
+    this.overNameSlot.hidden = true;
+  }
+
+  /** Results screen: online rank / errors; askName shows the name box. */
+  setOnline(text, good = false, askName = false) {
+    this.onlineLine.textContent = text;
+    this.onlineLine.classList.toggle('good', good);
+    this.overNameSlot.hidden = !askName;
+    if (askName) this.nameBox.fill();
+  }
+
+  setDaily(on) { this.dailyRun = on; this.last.district = null; }
+
+  /** Metres ahead (+) or behind (-) your best run's ghost, or null. */
+  setGhost(gap) {
+    if (gap === null) { if (!this.ghostChip.hidden) this.ghostChip.hidden = true; return; }
+    const m = Math.round(gap);
+    const t = m >= 0 ? `+${m} m vs best` : `${m} m vs best`;
+    if (this.last.ghost !== t) {
+      this.last.ghost = t;
+      this.ghostChip.hidden = false;
+      this.ghostChip.textContent = t;
+      this.ghostChip.classList.toggle('behind', m < 0);
+    }
   }
 
   setRadio(station) {
@@ -362,7 +412,7 @@ export class Hud {
 
   /** Cheap per-frame update: touches the DOM only when text changes. */
   update({ coins, timeLeft, lowTime, distance, orderState, orderTimeLeft, destination, rider, districtName, districtProgress }) {
-    this.set('district', this.districtName, districtName);
+    this.set('district', this.districtName, this.dailyRun ? `★ Daily · ${districtName}` : districtName);
     const pct = `${Math.round(districtProgress * 100)}%`;
     if (this.last.pct !== pct) {
       this.last.pct = pct;

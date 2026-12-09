@@ -28,7 +28,11 @@ export function createInput(target = window, { swipeThreshold = 28, tapMaxMove =
   }
 
   // ---------- keyboard ----------
+  // Typing in a text field (e.g. a leaderboard name) must not steer, honk or pause.
+  const typing = (e) => e.target instanceof Element && e.target.closest('input, textarea, [contenteditable="true"]');
+
   target.addEventListener('keydown', (e) => {
+    if (typing(e)) return;
     if (BLOCK_DEFAULT.has(e.code)) e.preventDefault();
     if (e.repeat) return; // holding a key must not zip across all lanes
     const action = KEY_ACTIONS[e.code];
@@ -37,7 +41,7 @@ export function createInput(target = window, { swipeThreshold = 28, tapMaxMove =
   });
   // Key releases, for things you hold (a horn, a boost). 'keyup' also fires for every key
   // when the window loses focus, because the real keyup would then never arrive.
-  target.addEventListener('keyup', (e) => emit('keyup', { code: e.code }));
+  target.addEventListener('keyup', (e) => { if (!typing(e)) emit('keyup', { code: e.code }); });
   window.addEventListener('blur', () => emit('keyup', { code: '*' }));
 
   // ---------- touch / mouse (pointer events cover both) ----------

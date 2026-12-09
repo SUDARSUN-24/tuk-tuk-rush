@@ -18,7 +18,10 @@ import { Stunts } from './stunts.js';
 import { Police } from './police.js';
 import { Passengers } from './passengers.js';
 import { Events } from './events.js';
-import { random } from '../core/rng.js';
+import { random, seedRandom, unseedRandom } from '../core/rng.js';
+import { createLeaderboard, todayUTC } from '../core/leaderboard.js';
+import { Ghost } from './ghost.js';
+import { LeaderboardScreen } from './leaderboardScreen.js';
 import { DEBUG } from '../core/debug.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -62,6 +65,9 @@ export class TukTukRush {
     this.police = new Police(scene);
     this.passengers = new Passengers();
     this.director = new Events(scene, gfx.camera); // storm, Loy Krathong
+    this.board = createLeaderboard(save);
+    this.ghost = new Ghost(scene, this.player);
+    this.daily = null; // 'YYYY-MM-DD' during a daily challenge run
     // Traffic asks this before placing a car (or moving into a lane): never onto a
     // delivery marker, a coin trail or a power-up.
     this.avoid = (lane, z) => this.delivery.avoidLane(lane, z, this.speed, this.relSpeed) || this.pickups.blocks(lane, z);
@@ -91,6 +97,8 @@ export class TukTukRush {
       onHorn: (down) => (down ? this.hornDown() : this.hornUp()),
       onHaggle: () => this.lockHaggle(),
       onRadio: () => this.nextStation(),
+      onDaily: () => this.startDaily(),
+      onLeaderboard: () => this.openLeaderboard(),
     });
     this.garage = new Garage(ui, save, {
       onPreview: (p) => this.onGaragePreview(p),
@@ -99,6 +107,11 @@ export class TukTukRush {
       onDenied: () => { this.audio.play('fail'); this.rig.addShake(0.15); },
     });
     this.applyTukTuk();
+    this.lbScreen = new LeaderboardScreen(ui, this.board, {
+      onClose: () => this.closeLeaderboard(),
+      onNameSaved: (name, msg) => this.onNameSaved(msg),
+    });
+    this.hud.attachNameBox(this.lbScreen.buildNameBox('over-name'));
     this.hud.setMuted(audio.isMuted());
     this.hud.setRadio(CONFIG.radio.stations[this.radioIndex]);
     audio.onChange((muted) => this.hud.setMuted(muted));
@@ -127,7 +140,7 @@ export class TukTukRush {
     // Handles "any input" states. Returns true if the input was used up.
     const common = () => {
       if (this.platform.isAdRunning()) return true; // ignore everything during ads
-      if (this.state === 'garage') return true; // the garage has its own controls
+      if (this.state === 'garage' || this.state === 'leaderboard') return true; // own controls
       if (this.state === 'start') { this.startRun(); return true; }
       if (this.state === 'paused') { this.resume(); return true; }
       return false;
@@ -162,6 +175,8 @@ export class TukTukRush {
       else if (code === 'KeyF') this.nextStation();
       else if (code === 'KeyH') this.hornDown();
       else if (this.state === 'garage' && (code === 'Escape' || code === 'Backspace' || code === 'KeyG')) this.closeGarage();
+      else if (this.state === 'leaderboard' && (code === 'Escape' || code === 'Backspace' || code === 'KeyL')) this.closeLeaderboard();
+      else if (code === 'KeyL' && (this.state === 'start' || this.state === 'over')) this.openLeaderboard();
       else if (code === 'KeyG' && (this.state === 'start' || this.state === 'over')) this.openGarage();
       else if (code === 'KeyP' || code === 'Escape') {
         if (this.state === 'playing') this.pause();
@@ -221,9 +236,68 @@ export class TukTukRush {
   applyTukTuk() {
     const tuk = this.garage.selected;
     this.player.setSkin(tuk.id, this.garage.style);
-    this.perk = tuk.perk;
-    this.player.laneSpring = tuk.perk.laneSpring || CONFIG.player.laneSpring;
-    this.upgradeBonus = this.garage.upgradeBonus; // { boost, magnet, horn, brakes }
+    // Daily challenge: everyone drives on equal terms, so perks and upgrades are off
+    // (your paint and style still show).
+    this.perk = this.daily ? {} : tuk.perk;
+    this.player.laneSpring = this.perk.laneSpring || CONFIG.player.laneSpring;
+    this.upgradeBonus = this.daily ? {} : this.garage.upgradeBonus; // { boost, magnet, horn, brakes }
+  }
+
+  // ---------------------------------------------------------------- online
+  /** Daily challenge: the same seeded road for everyone today (UTC). */
+  startDaily() {
+    if (this.state !== 'start' && this.state !== 'over') return;
+    this.startRun({ daily: true });
+  }
+
+  openLeaderboard() {
+    if (this.state === 'over' && (this.overDelay > 0 || this.time - this.overShownAt < 0.3)) return;
+    if (this.state !== 'start' && this.state !== 'over') return;
+    this.state = 'leaderboard';
+    this.lbScreen.open(this.daily ? 'daily' : 'all');
+  }
+
+  closeLeaderboard() {
+    if (this.state !== 'leaderboard') return;
+    this.state = 'start';
+    this.showStart();
+  }
+
+  /** Name saved: if the last run is still waiting to be sent, send it now. */
+  async onNameSaved(msg) {
+    if (!this.pendingRun) return;
+    const run = this.pendingRun;
+    this.pendingRun = null;
+    await this.sendRun(run);
+    if (msg) msg.textContent = 'Saved and sent!';
+  }
+
+  async sendRun(run) {
+    this.hud.setOnline('Sending to the leaderboard...');
+    const res = await this.board.submit(run);
+    if (res.ok) this.hud.setOnline(`${run.daily ? "Today's challenge" : 'World'} rank #${res.rank} of ${res.total}`, true);
+    else this.hud.setOnline(res.error);
+  }
+
+  /** End of run: ghost, local daily best, leaderboard. */
+  finishOnline(score) {
+    const key = this.daily ? 'ghost-daily' : 'ghost-best';
+    const old = this.save.get(key, null);
+    const stale = this.daily && (!old || old.date !== this.daily);
+    if (!old || stale || score > (old.score || 0)) {
+      this.save.set(key, { ...this.ghost.recording(score), date: this.daily || undefined });
+    }
+    if (this.daily) {
+      const best = this.save.get('dailyBest', null);
+      if (!best || best.date !== this.daily || score > best.score) this.save.set('dailyBest', { date: this.daily, score });
+    }
+    const run = {
+      distance: Math.floor(this.distance), coins: this.coins, district: this.districtIndex,
+      elapsed: Math.round(this.elapsed * 10) / 10, daily: this.daily,
+    };
+    if (score <= 0) { this.hud.setOnline(''); return; }
+    if (this.board.name) { this.pendingRun = null; this.sendRun(run); }
+    else { this.pendingRun = run; this.hud.setOnline('Save a name to join the leaderboard:', false, true); }
   }
 
   get hornReach() { return CONFIG.horn.reach + (this.upgradeBonus?.horn || 0); }
@@ -482,7 +556,11 @@ export class TukTukRush {
   }
   get relSpeed() { return this.speed - CONFIG.traffic.speed; }
 
-  startRun() {
+  startRun({ daily = false } = {}) {
+    // Seed the run first: every random choice after this follows the seed.
+    this.daily = daily ? todayUTC() : null;
+    if (this.daily) seedRandom(`tuktuk-${this.daily}`);
+    else unseedRandom();
     this.applyTukTuk();
     this.resetRun();
     this.player.reset();
@@ -507,7 +585,11 @@ export class TukTukRush {
     this.hud.showHud();
     this.hud.setStuntPrompt(null);
     this.hud.setChase(null);
-    this.hud.showDistrict(this.district, 0, CONFIG.districts.length, 'Sawasdee! Drive safe.');
+    this.hud.showDistrict(this.district, 0, CONFIG.districts.length, this.daily ? `Daily challenge ${this.daily}: same road for everyone` : 'Sawasdee! Drive safe.');
+    this.hud.setDaily(Boolean(this.daily));
+    // Race your best run (the daily challenge has its own ghost, for today only).
+    const ghostData = this.daily ? this.save.get('ghost-daily', null) : this.save.get('ghost-best', null);
+    this.ghost.start(this.daily && ghostData && ghostData.date !== this.daily ? null : ghostData, this.player.body.geometry);
     this.platform.gameplayStart();
   }
 
@@ -516,7 +598,7 @@ export class TukTukRush {
     if (this.state !== 'over' || this.overDelay > 0 || this.time - this.overShownAt < 0.3) return;
     this.state = 'restarting'; // ignore extra presses while the ad runs
     await this.platform.showMidgameAd();
-    this.startRun();
+    this.startRun({ daily: Boolean(this.daily) });
   }
 
   /** What the missions look at. */
@@ -581,6 +663,7 @@ export class TukTukRush {
     const isNewBest = score > prevBest;
     if (isNewBest) this.save.set('bestScore', score);
     if (this.districtIndex > this.bestDistrict) this.save.set('bestDistrict', this.districtIndex);
+    this.finishOnline(score);
     const totalCoins = this.totalCoins + this.coins;
     this.save.set('totalCoins', totalCoins);
 
@@ -600,6 +683,7 @@ export class TukTukRush {
       totalCoins,
     };
     this.result.canAffordNew = this.garage.canAffordNew();
+    this.result.daily = this.daily;
     this.overDelay = 0.7; // let the crash land before covering it with the results
     this.hud.update(this.hudState());
   }
@@ -768,6 +852,8 @@ export class TukTukRush {
       this.ui.popup(`Escaped the police! +${CONFIG.police.escapeCoins}`, this.gfx.width / 2, this.gfx.height * 0.35, 'big');
     }
     this.hud.setChase(this.police.active ? { timeLeft: this.police.timeLeft, meter: this.police.meter } : null);
+
+    this.hud.setGhost(this.ghost.update(this.elapsed, this.distance, this.player.x, this.player.air));
 
     this.missionTimer -= dt;
     if (this.missionTimer <= 0) {
