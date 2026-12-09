@@ -197,6 +197,12 @@ export function registerSounds(audio) {
     };
   });
 
+  // Camera shutter: two quick clicks of filtered noise.
+  audio.register('camera', (k) => {
+    noise(k, { filter: 'highpass', freq: 2500, dur: 0.04, gain: 0.3, attack: 0.001 });
+    noise(k, { filter: 'highpass', freq: 1800, start: 0.07, dur: 0.05, gain: 0.25, attack: 0.001 });
+  });
+
   audio.register('tick', (k) => {
     tone(k, { type: 'square', freq: 1000, dur: 0.05, gain: 0.05, lowpass: 3000 });
   });

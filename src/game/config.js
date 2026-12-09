@@ -107,23 +107,32 @@ export const CONFIG = {
    * from this list takes its place after the run. When the list runs out it starts again
    * from `repeatFrom` with bigger targets and rewards.
    * stat: distance | deliveries | bestCombo | closeCalls | coins | district | honks | dogs | obstacles
-   * run: true = in one run; false = adds up over all runs (deliveries, honks and dogs only).
+   *       | twoWheels | jumps | spins | smashes | escapes | photos | merits
+   * run: true = in one run; false = adds up over all runs (not for distance, combo, coins,
+   *      district or obstacles, which only make sense in one run).
    * {n} in the text is replaced with the target.
    */
   missions: {
-    repeatFrom: 6,
+    repeatFrom: 9,
     list: [
       { text: 'Drive {n} m in one run', stat: 'distance', target: 500, run: true, reward: 20 },
       { text: 'Make {n} deliveries in one run', stat: 'deliveries', target: 2, run: true, reward: 25 },
       { text: 'Honk {n} vehicles out of your way', stat: 'honks', target: 3, run: false, reward: 25 },
+      { text: 'Pop onto two wheels {n} times', stat: 'twoWheels', target: 3, run: false, reward: 30 },
       { text: 'Get a x{n} close-call combo', stat: 'bestCombo', target: 3, run: true, reward: 30 },
       { text: 'Reach Yaowarat', stat: 'district', target: 1, run: true, reward: 30 },
+      { text: 'Smash {n} cars on Krating Daeng', stat: 'smashes', target: 3, run: false, reward: 35 },
+      { text: 'Take {n} tourist photos', stat: 'photos', target: 3, run: false, reward: 35 },
       { text: 'Wake {n} sleeping dogs with your horn', stat: 'dogs', target: 3, run: false, reward: 30 },
       { text: 'Pass {n} street obstacles in one run', stat: 'obstacles', target: 10, run: true, reward: 35 },
       { text: 'Make {n} close calls in one run', stat: 'closeCalls', target: 10, run: true, reward: 40 },
+      { text: 'Land {n} air spins', stat: 'spins', target: 3, run: false, reward: 40 },
+      { text: 'Give monks {n} quiet ride(s) (no horn)', stat: 'merits', target: 1, run: false, reward: 40 },
       { text: 'Deliver {n} passengers', stat: 'deliveries', target: 10, run: false, reward: 50 },
       { text: 'Reach Sukhumvit', stat: 'district', target: 2, run: true, reward: 50 },
       { text: 'Collect {n} coins in one run', stat: 'coins', target: 60, run: true, reward: 50 },
+      { text: 'Escape the police {n}x', stat: 'escapes', target: 1, run: false, reward: 60 },
+      { text: 'Jump {n} times in one run', stat: 'jumps', target: 3, run: true, reward: 50 },
       { text: 'Drive {n} m in one run', stat: 'distance', target: 2000, run: true, reward: 60 },
       { text: 'Get a x{n} close-call combo', stat: 'bestCombo', target: 5, run: true, reward: 70 },
       { text: 'Make {n} deliveries in one run', stat: 'deliveries', target: 5, run: true, reward: 70 },
@@ -287,6 +296,41 @@ export const CONFIG = {
       'Khlong Toei Market', 'the Chao Phraya pier', 'Jodd Fairs', 'Pak Khlong Talat',
     ],
   },
+
+  /**
+   * Passengers. Each type has a rule for its ride and a fare multiplier (pay).
+   *   limit: [min, max] of the hidden haggling limit (0..1 on the price needle)
+   *   rule: photo (brake at photo stops) | noHorn (monk) | gentle (no quick double
+   *         swerves) | fast (office: x3 only if quick) | wobble (party: the view sways)
+   */
+  passengers: {
+    types: [
+      { id: 'local', name: 'Local', weight: 3, pay: 1, limit: [0.5, 0.75], rule: null,
+        intro: 'Sawasdee krap! Just get me there.' },
+      { id: 'tourist', name: 'Tourist', weight: 2, pay: 2, limit: [0.75, 0.95], rule: 'photo',
+        intro: 'Photo stops please! Brake at the camera signs. (x2 fare)' },
+      { id: 'monk', name: 'Monk', weight: 1.2, pay: 1, limit: [0.3, 0.5], rule: 'noHorn',
+        intro: 'A monk boards: please, no honking. Calm ride = merit.' },
+      { id: 'grandma', name: 'Grandma (Yai)', weight: 1.5, pay: 1.5, limit: [0.45, 0.7], rule: 'gentle',
+        intro: 'Yai says: drive gently! No quick double swerves.' },
+      { id: 'office', name: 'Office worker', weight: 1.5, pay: 3, limit: [0.65, 0.9], rule: 'fast', orderTime: 11,
+        intro: "Late for a meeting! Triple fare if you're quick." },
+      { id: 'party', name: 'Party backpacker', weight: 1.2, pay: 1.5, limit: [0.55, 0.9], rule: 'wobble',
+        intro: 'Party time! Everything is a bit... wobbly. (x1.5 fare)' },
+    ],
+    photo: { firstAfter: [1.5, 3], every: [3.5, 5.5], window: 1.8, coins: 3 },
+    merit: { coins: 8, time: 5 }, // monk ride with no honking
+    gentle: { window: 0.6, penalty: 0.25 }, // two swerves closer than this = a scold, -25% fare
+    fastShare: 0.4, // office: x3 only with at least this share of the order time left
+    landmarks: ['Wat Arun', 'Wat Pho', 'the Grand Palace', 'the Giant Swing', 'Democracy Monument', 'a golden chedi', 'a spirit house', 'the Golden Mount'],
+  },
+
+  /**
+   * Haggling: when a passenger boards, time slows right down and a needle sweeps across
+   * the price bar. Tap to lock it: fare x(min..max) along the bar. Past the passenger's
+   * hidden limit they walk away. No tap in time = the normal meter price.
+   */
+  haggle: { slowScale: 0.12, seconds: 3.2, sweepSeconds: 1.3, min: 0.6, max: 2.2, baht: [60, 320] },
 
   score: { coinValue: 10 }, // score = metres + coins x 10
 

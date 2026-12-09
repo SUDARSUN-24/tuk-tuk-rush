@@ -122,18 +122,55 @@ function buildTukTukGeometry(paint) {
   return merge(parts);
 }
 
-/** A passenger on the bench, shown while an order is being carried. */
-function buildPassenger() {
-  return new THREE.Mesh(
-    merge([
-      box(0.4, 0.5, 0.3, 0.27, 1.3, 0.78, '#ff8a3d'),
-      ball(0.15, 0.27, 1.72, 0.78, '#e0b08a'),
-      ball(0.16, 0.27, 1.77, 0.82, '#1e1610'),
-      box(0.3, 0.38, 0.18, 0.27, 1.3, 1.0, '#2a9d8f'), // backpack
-      tiltedBox(0.1, 0.1, 0.4, 0.08, 1.25, 0.65, 0.4, 0, 0, '#ff8a3d'),
-    ]),
-    sharedMaterial,
-  );
+/** Passengers on the bench, one look per type (see CONFIG.passengers). */
+function buildPassengerGeometry(type) {
+  const x = 0.27;
+  const skin = '#e0b08a';
+  const parts = [];
+  const torso = (color) => {
+    parts.push(box(0.4, 0.5, 0.3, x, 1.3, 0.78, color));
+    parts.push(tiltedBox(0.1, 0.1, 0.4, x - 0.19, 1.25, 0.65, 0.4, 0, 0, color));
+  };
+  const head = (hair) => {
+    parts.push(ball(0.15, x, 1.72, 0.78, skin));
+    if (hair) parts.push(ball(0.16, x, 1.77, 0.82, hair));
+  };
+  switch (type) {
+    case 'tourist':
+      torso('#2ec4b6');
+      parts.push(box(0.12, 0.12, 0.02, x + 0.08, 1.38, 0.62, '#ffbf69')); // flower print
+      head('#c9a27a');
+      parts.push(cylinder(0.3, 0.3, 0.04, x, 1.88, 0.8, '#e9d8a6', 10)); // straw hat
+      parts.push(cylinder(0.15, 0.17, 0.12, x, 1.95, 0.8, '#e9d8a6', 10));
+      parts.push(box(0.16, 0.1, 0.1, x - 0.12, 1.2, 0.6, '#2a2d33')); // camera
+      break;
+    case 'monk':
+      parts.push(box(0.42, 0.6, 0.32, x, 1.27, 0.78, '#f28c28')); // saffron robe
+      parts.push(tiltedBox(0.44, 0.12, 0.34, x, 1.42, 0.78, 0, 0, 0.6, '#d9731a')); // shoulder sash
+      head(null); // shaved head
+      break;
+    case 'grandma':
+      torso('#8e6bbf');
+      head('#e8e6e1');
+      parts.push(ball(0.08, x, 1.86, 0.92, '#e8e6e1')); // bun
+      break;
+    case 'office':
+      torso('#f2f2f2');
+      parts.push(box(0.06, 0.32, 0.02, x, 1.34, 0.62, '#1b2a6b')); // tie
+      head('#1e1610');
+      break;
+    case 'party':
+      torso('#ff3df0');
+      head('#f2d16b');
+      parts.push(box(0.26, 0.06, 0.04, x, 1.74, 0.64, '#111111')); // sunglasses
+      parts.push(box(0.3, 0.38, 0.18, x, 1.3, 1.0, '#36f1ff')); // backpack
+      break;
+    default: // local
+      torso('#ff8a3d');
+      head('#1e1610');
+      parts.push(box(0.3, 0.38, 0.18, x, 1.3, 1.0, '#2a9d8f')); // backpack
+  }
+  return merge(parts);
 }
 
 /** Additive light pool on the road ahead (toward -z); its opacity follows the night. */
@@ -185,7 +222,8 @@ export class Player {
     this.geometries = new Map();
     this.body = new THREE.Mesh(this.geometryFor(CONFIG.tuktuks[0]), sharedMaterial);
     this.object = createSwappable(() => this.body, CONFIG.models.tuktuk);
-    this.passenger = buildPassenger();
+    this.passengerGeos = new Map();
+    this.passenger = new THREE.Mesh(this.passengerGeometry('local'), sharedMaterial);
     this.beam = buildHeadlightBeam();
     this.object.add(this.passenger, this.beam);
     scene.add(this.object);
@@ -224,7 +262,15 @@ export class Player {
     this.body.geometry = this.geometryFor(tuktukById(id));
   }
 
-  setPassenger(on) { this.passenger.visible = on; }
+  passengerGeometry(type) {
+    if (!this.passengerGeos.has(type)) this.passengerGeos.set(type, buildPassengerGeometry(type));
+    return this.passengerGeos.get(type);
+  }
+
+  setPassenger(on, type = 'local') {
+    this.passenger.visible = on;
+    if (on) this.passenger.geometry = this.passengerGeometry(type);
+  }
 
   /** 0 = day, 1 = night: how strongly the headlight lights the road. */
   setNight(night) {

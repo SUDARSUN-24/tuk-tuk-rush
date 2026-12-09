@@ -24,7 +24,7 @@ function iconButton(label, onClick) {
 }
 
 export class Hud {
-  constructor(ui, { onMuteToggle, onPause, onPlayAgain, onGarage, onHorn }) {
+  constructor(ui, { onMuteToggle, onPause, onPlayAgain, onGarage, onHorn, onHaggle }) {
     this.ui = ui;
     this.last = {};
 
@@ -121,10 +121,28 @@ export class Hud {
     chaseTrack.append(this.chaseBar);
     this.chaseChip.append(this.chaseText, chaseTrack);
     this.chaseChip.hidden = true;
+    // Haggle panel: who, where, a price bar with a sweeping needle; tap anywhere to lock.
+    this.haggle = el('div', 'haggle');
+    this.haggle.hidden = true;
+    this.haggleWho = el('div', 'haggle-who');
+    this.haggleIntro = el('div', 'haggle-intro');
+    const bar = el('div', 'haggle-bar');
+    this.haggleNeedle = el('div', 'haggle-needle');
+    bar.append(this.haggleNeedle);
+    this.hagglePrice = el('div', 'haggle-price');
+    const lockBtn = el('button', 'btn haggle-btn', 'Deal!');
+    lockBtn.type = 'button';
+    lockBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onHaggle(); });
+    this.haggle.append(this.haggleWho, this.haggleIntro, bar, this.hagglePrice, lockBtn, el('div', 'haggle-hint', 'Tap / Space to lock the price. Too greedy and they walk!'));
+    this.ridePrompt = el('div', 'ride-prompt');
+    this.ridePrompt.hidden = true;
+    this.flashEl = el('div', 'camera-flash');
+    this.flashEl.hidden = true;
+    this.flashEl.addEventListener('animationend', () => { this.flashEl.hidden = true; });
     this.toast = el('div', 'mission-toast');
     this.toast.hidden = true;
     this.toast.addEventListener('animationend', () => { this.toast.hidden = true; });
-    hud.append(row, this.powerRow, districtBar, this.order, this.banner, this.stuntPrompt, this.chaseChip, this.hornBtn, this.toast);
+    hud.append(row, this.powerRow, districtBar, this.order, this.banner, this.stuntPrompt, this.chaseChip, this.hornBtn, this.toast, this.haggle, this.ridePrompt, this.flashEl);
     ui.addScreen('hud', hud);
 
     // ---------- pause ----------
@@ -249,6 +267,39 @@ export class Hud {
     }
   }
 
+  showHaggle(type, destination) {
+    this.haggleWho.textContent = `${type.name} → ${destination}`;
+    this.haggleIntro.textContent = type.intro;
+    this.haggle.hidden = false;
+    this.last.needle = null;
+  }
+
+  updateHaggle(needle, baht) {
+    const left = `${Math.round(needle * 100)}%`;
+    if (this.last.needle !== left) {
+      this.last.needle = left;
+      this.haggleNeedle.style.left = left;
+      this.hagglePrice.textContent = `฿${baht}`;
+    }
+  }
+
+  hideHaggle() { this.haggle.hidden = true; }
+
+  setRidePrompt(text) {
+    if (this.last.ride === text) return;
+    this.last.ride = text;
+    this.ridePrompt.hidden = !text;
+    if (text) this.ridePrompt.textContent = text;
+  }
+
+  /** Camera flash for a tourist photo. */
+  flash() {
+    this.flashEl.hidden = false;
+    this.flashEl.style.animation = 'none';
+    void this.flashEl.offsetWidth;
+    this.flashEl.style.animation = '';
+  }
+
   setStuntPrompt(text) {
     if (this.last.stunt === text) return;
     this.last.stunt = text;
@@ -284,7 +335,7 @@ export class Hud {
   }
 
   /** Cheap per-frame update: touches the DOM only when text changes. */
-  update({ coins, timeLeft, lowTime, distance, orderState, orderTimeLeft, destination, districtName, districtProgress }) {
+  update({ coins, timeLeft, lowTime, distance, orderState, orderTimeLeft, destination, rider, districtName, districtProgress }) {
     this.set('district', this.districtName, districtName);
     const pct = `${Math.round(districtProgress * 100)}%`;
     if (this.last.pct !== pct) {
@@ -307,7 +358,7 @@ export class Hud {
 
     let orderText = '';
     if (orderState === 'pickup') orderText = 'Pick up the passenger!';
-    else if (orderState === 'carrying') orderText = `To ${destination}! ${Math.ceil(orderTimeLeft)}s`;
+    else if (orderState === 'carrying') orderText = `${rider ? `${rider}: ` : ''}to ${destination}! ${Math.ceil(orderTimeLeft)}s`;
     if (this.last.order !== orderText) {
       this.last.order = orderText;
       this.order.textContent = orderText;

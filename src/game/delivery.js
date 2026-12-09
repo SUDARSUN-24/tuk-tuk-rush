@@ -77,6 +77,14 @@ export class Delivery {
     this.dropoff.hide();
   }
 
+  /** The passenger walked off (haggled too hard): back to waiting for the next pickup. */
+  cancel() {
+    this.dropoff.hide();
+    this.state = 'idle';
+    this.timer = D.nextDelay;
+    this.orderTimeLeft = 0;
+  }
+
   /** The marker currently on the road, if any. */
   get activeMarker() {
     if (this.pickup.active) return this.pickup;

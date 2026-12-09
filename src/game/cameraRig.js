@@ -117,7 +117,15 @@ export class CameraRig {
       ly = lerp(ly, G.lookY);
       lz = lerp(lz, 0);
     }
+    // Party passenger: the whole view sways (wobble 0..1, eased in and out).
+    this.wobbleAmt = (this.wobbleAmt || 0) + ((this.wobble || 0) - (this.wobbleAmt || 0)) * (1 - Math.exp(-2 * dt));
+    this.clock = (this.clock || 0) + dt;
+    if (this.wobbleAmt > 0.01) {
+      px += Math.sin(this.clock * 1.7) * 0.6 * this.wobbleAmt;
+      lx += Math.sin(this.clock * 1.3 + 1) * 0.9 * this.wobbleAmt;
+    }
     cam.position.set(px, py, pz);
     cam.lookAt(lx, ly, lz);
+    if (this.wobbleAmt > 0.01) cam.rotateZ(Math.sin(this.clock * 2.1) * 0.07 * this.wobbleAmt);
   }
 }

@@ -1,7 +1,8 @@
 import { CONFIG } from './config.js';
 
 const M = CONFIG.missions;
-const TOTAL_STATS = ['deliveries', 'honks', 'dogs']; // stats that can add up over runs
+// Stats that can add up over runs (missions with run: false).
+const TOTAL_STATS = ['deliveries', 'honks', 'dogs', 'twoWheels', 'jumps', 'spins', 'smashes', 'escapes', 'photos', 'merits'];
 
 /**
  * Three active missions. Each slot remembers which list entry it is, which "cycle" of the
@@ -20,7 +21,7 @@ export class Missions {
     const raw = save.get('missions', null);
     const ok = raw && typeof raw === 'object' && Array.isArray(raw.slots);
     this.state = ok ? raw : { next: 0, cycle: 0, slots: [], totals: {} };
-    this.state.totals = { deliveries: 0, honks: 0, dogs: 0, ...(this.state.totals || {}) };
+    this.state.totals = { ...Object.fromEntries(TOTAL_STATS.map((k) => [k, 0])), ...(this.state.totals || {}) };
     this.state.slots = this.state.slots.filter((s) => s && M.list[s.i]);
     this.refill();
     this.completedThisRun = [];

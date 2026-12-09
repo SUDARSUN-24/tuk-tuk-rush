@@ -16,6 +16,7 @@ import { Missions } from './missions.js';
 import { Pickups } from './pickups.js';
 import { Stunts } from './stunts.js';
 import { Police } from './police.js';
+import { Passengers } from './passengers.js';
 import { random } from '../core/rng.js';
 import { DEBUG } from '../core/debug.js';
 
@@ -54,6 +55,7 @@ export class TukTukRush {
     this.pickups = new Pickups(scene);
     this.stunts = new Stunts(this.player);
     this.police = new Police(scene);
+    this.passengers = new Passengers();
     // Traffic asks this before placing a car (or moving into a lane): never onto a
     // delivery marker, a coin trail or a power-up.
     this.avoid = (lane, z) => this.delivery.avoidLane(lane, z, this.speed, this.relSpeed) || this.pickups.blocks(lane, z);
@@ -81,6 +83,7 @@ export class TukTukRush {
       onPlayAgain: () => this.playAgain(),
       onGarage: () => this.openGarage(),
       onHorn: (down) => (down ? this.hornDown() : this.hornUp()),
+      onHaggle: () => this.lockHaggle(),
     });
     this.garage = new Garage(ui, save, {
       onPreview: (id) => this.player.setSkin(id),
@@ -129,9 +132,13 @@ export class TukTukRush {
     input.on('right', () => side(1));
     input.on('up', () => { if (!common() && this.state === 'playing') this.stunts.spin(); });
     input.on('down', () => { if (!common() && this.state === 'playing') this.brake(); });
-    input.on('tap', common);
+    input.on('tap', () => {
+      if (this.state === 'playing' && this.passengers.haggle) this.lockHaggle();
+      else common();
+    });
     input.on('confirm', () => {
-      if (this.state === 'garage') this.garage.primary();
+      if (this.state === 'playing' && this.passengers.haggle) this.lockHaggle();
+      else if (this.state === 'garage') this.garage.primary();
       else if (!common() && this.state === 'over') this.playAgain();
     });
     input.on('keyup', ({ code }) => { if (code === 'KeyH' || code === '*') this.hornUp(); });
@@ -251,6 +258,7 @@ export class TukTukRush {
     if (this.hornHeld || this.platform.isAdRunning()) return;
     this.hornHeld = true;
     this.hornMinTime = 0.14; // even a quick tap sounds like a horn, not a click
+    if (this.state === 'playing') this.passengers.onHorn(); // the monk hears it
     this.hud.hornHeld(true);
     this.honk();
   }
@@ -298,6 +306,7 @@ export class TukTukRush {
     if (from < 0) return;
     this.audio.play('swerve');
     this.stunts.onSwerve(dir, this.elapsed);
+    this.passengers.onSwerve(this.elapsed);
     armNearMisses(from, this.player, this.traffic.cars, this.relSpeed);
   }
 
@@ -334,6 +343,10 @@ export class TukTukRush {
     this.spins = 0;
     this.chases = 0;
     this.escapes = 0;
+    this.photos = 0;
+    this.merits = 0;
+    this.bestHaggle = 0; // highest fare multiplier agreed this run
+    this.ride = null; // passenger type for the HUD
   }
 
   get invulnerable() { return this.powers.boost > 0 || this.powers.grace > 0; }
@@ -345,6 +358,7 @@ export class TukTukRush {
     this.brakeTimer = B.seconds;
     this.brakeCooldown = B.seconds + B.cooldown;
     this.audio.play('brake');
+    this.passengers.onBrake();
     for (const s of [-1, 1]) {
       this.particles.burst(this.player.x + s * 0.62, 0.2, 0.9, 4, { speed: 1, up: 1, life: 0.6, size: 0.25, grow: 0.6, color: '#d6d2ca' });
     }
@@ -437,6 +451,7 @@ export class TukTukRush {
     this.pickups.reset();
     this.stunts.reset();
     this.police.reset();
+    this.passengers.reset();
     this.missions.startRun();
     this.speed = CONFIG.speed.start;
     this.traffic.prepopulate(this.trafficProfile(), this.avoid);
@@ -476,6 +491,8 @@ export class TukTukRush {
       spins: this.spins,
       smashes: this.smashes,
       escapes: this.escapes,
+      photos: this.photos,
+      merits: this.merits,
       dogs: this.dogs,
       obstacles: this.obstaclesPassed,
     };
@@ -487,6 +504,10 @@ export class TukTukRush {
     this.hud.setPowers(null);
     this.hud.setStuntPrompt(null);
     this.hud.setChase(null);
+    this.hud.hideHaggle();
+    this.hud.setRidePrompt(null);
+    this.passengers.reset();
+    this.rig.wobble = 0;
     if (this.police.active) this.police.finish();
     this.stunts.land();
     this.player.leanTarget = 0;
@@ -548,7 +569,14 @@ export class TukTukRush {
     this.audio.setLoop('siren', { on: this.police.active && this.state === 'playing' });
     // Close-call slow motion: the world runs slower for a moment, timed in REAL seconds
     // so the slow motion itself can't stretch. Camera shake keeps real time too.
-    if (this.slowTimer > 0) {
+    if (this.state === 'playing' && this.passengers.haggle) {
+      // Haggling: the world nearly stops while the needle sweeps (real time).
+      this.passengers.updateHaggle(realDt);
+      if (this.passengers.haggle) {
+        this.timeScale = CONFIG.haggle.slowScale;
+        this.hud.updateHaggle(this.passengers.haggle.needle, this.passengers.price(this.passengers.haggle.needle).baht);
+      }
+    } else if (this.slowTimer > 0) {
       this.slowTimer -= realDt;
       this.timeScale = CONFIG.nearMiss.slowScale;
     } else {
@@ -681,6 +709,9 @@ export class TukTukRush {
 
     const events = this.delivery.update(dt, this.time, this.speed, this.relSpeed, this.player, this.traffic.cars);
     for (const ev of events) this.onDeliveryEvent(ev);
+    this.passengers.update(dt);
+    for (const ev of this.passengers.take()) this.onPassengerEvent(ev);
+    this.rig.wobble = this.passengers.wobble;
 
     this.timeLeft -= dt;
     if (this.timeLeft <= 0) {
@@ -700,6 +731,7 @@ export class TukTukRush {
       orderState: this.delivery.state,
       orderTimeLeft: this.delivery.orderTimeLeft,
       destination: this.destination,
+      rider: this.passengers.ride ? this.passengers.ride.type.name : '',
       districtName: this.district.name,
       districtProgress: Number.isFinite(this.district.length) ? clamp01((this.distance - this.districtStart) / this.district.length) : 1,
     };
@@ -710,23 +742,30 @@ export class TukTukRush {
     const cx = this.gfx.width / 2;
     const cy = this.gfx.height * 0.36;
     switch (ev.type) {
-      case 'pickedUp':
+      case 'pickedUp': {
         this.audio.play('pickup');
-        this.player.setPassenger(true);
+        const type = this.passengers.board();
+        this.player.setPassenger(true, type.id);
         const list = D.destinations;
-        this.destination = list[Math.floor(Math.random() * list.length)];
-        this.ui.popup(`To ${this.destination}, please!`, cx, cy, 'big');
+        this.destination = list[Math.floor(random() * list.length)];
+        this.hud.showHaggle(type, this.destination);
         break;
+      }
       case 'delivered': {
-        const coins = D.coins + (this.perk.deliveryCoins || 0) + Math.floor(ev.secondsLeft * D.coinsPerSecondLeft);
+        const base = D.coins + (this.perk.deliveryCoins || 0) + Math.floor(ev.secondsLeft * D.coinsPerSecondLeft);
+        const pay = this.passengers.payout(base, ev.secondsLeft, this.orderTime || D.orderTime);
         this.deliveries++;
-        this.addCoins(coins);
+        this.addCoins(pay.coins);
+        if (pay.time) this.merits++;
         this.player.setPassenger(false);
-        this.timeLeft += D.timeBonus;
+        this.timeLeft += D.timeBonus + pay.time;
         this.particles.burst(this.player.x, 1.4, 0.6, 18, { speed: 4, up: 5, gravity: 9, life: 0.9, size: 0.14, color: '#ffcf2e' });
         this.audio.play('delivered');
         this.rig.addShake(0.2);
-        this.ui.popup(`Khop khun! +${coins}  +${D.timeBonus}s`, cx, cy, 'big');
+        this.hud.setRidePrompt(null);
+        const notes = pay.notes.length ? `  (${pay.notes.join(', ')})` : '';
+        this.ui.popup(`Khop khun! +${pay.coins}  +${D.timeBonus + pay.time}s`, cx, cy, 'big');
+        if (notes) this.ui.popup(notes.trim(), cx, cy + 40, '');
         break;
       }
       case 'pickupMissed':
@@ -737,8 +776,63 @@ export class TukTukRush {
         break;
       case 'orderFailed':
         this.audio.play('fail');
+        this.passengers.reset();
+        this.hud.setRidePrompt(null);
         this.player.setPassenger(false);
         this.ui.popup('Order failed', cx, cy, 'bad');
+        break;
+    }
+  }
+
+  lockHaggle() {
+    if (this.state === 'playing' && this.passengers.haggle) this.passengers.lock();
+  }
+
+  /** Haggle results and ride-rule moments. */
+  onPassengerEvent(ev) {
+    const cx = this.gfx.width / 2;
+    const cy = this.gfx.height * 0.36;
+    const PA = CONFIG.passengers;
+    switch (ev.type) {
+      case 'accepted': {
+        this.hud.hideHaggle();
+        const t = ev.passenger;
+        this.orderTime = t.orderTime || CONFIG.delivery.orderTime;
+        this.delivery.orderTimeLeft = this.orderTime;
+        this.bestHaggle = Math.max(this.bestHaggle, ev.mul);
+        this.audio.play(ev.timeout ? 'tick' : 'coin', { pitch: 0.8 + ev.mul * 0.3 });
+        this.ui.popup(ev.timeout ? `Meter price: ฿${ev.baht}` : `Deal! ฿${ev.baht} (x${ev.mul.toFixed(1)})`, cx, cy, 'big');
+        break;
+      }
+      case 'refused':
+        this.hud.hideHaggle();
+        this.audio.play('fail');
+        this.delivery.cancel();
+        this.player.setPassenger(false);
+        this.ui.popup(`฿${ev.baht}?! Mai ao! (No way!) They walk off.`, cx, cy, 'bad');
+        break;
+      case 'photoStop':
+        this.audio.play('tick');
+        this.hud.setRidePrompt(`📷 ${ev.place}! Brake (↓) for a photo`);
+        break;
+      case 'photoTaken':
+        this.photos++;
+        this.addCoins(PA.photo.coins);
+        this.audio.play('camera');
+        this.hud.flash();
+        this.hud.setRidePrompt(null);
+        this.ui.popup(`Nice photo! +${PA.photo.coins}`, cx, cy, 'big');
+        break;
+      case 'photoMissed':
+        this.hud.setRidePrompt(null);
+        this.ui.popup('Missed the photo...', cx, cy, 'bad');
+        break;
+      case 'meritLost':
+        this.ui.popup('The monk frowns at your horn... no merit', cx, cy, 'bad');
+        break;
+      case 'scold':
+        this.audio.play('fail');
+        this.ui.popup(`Yai: "Cha cha!" (slowly!) -${Math.round(PA.gentle.penalty * 100)}% fare`, cx, cy, 'bad');
         break;
     }
   }
