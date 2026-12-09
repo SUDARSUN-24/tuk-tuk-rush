@@ -25,6 +25,14 @@ export class CameraRig {
     this.x = 0;
     this.heightMul = 1;
     this.fovKick = 0; // extra degrees after a close call, decaying
+    this.showcase = false; // garage: orbit around the tuk-tuk instead of chasing it
+    this.showBlend = 0; // 0 = chase view, 1 = garage orbit
+    this.orbit = 2.2; // orbit angle: starts behind-left, then swings round to the side and front
+  }
+
+  setShowcase(on) {
+    if (on && !this.showcase) this.orbit = 2.2;
+    this.showcase = on;
   }
 
   resize(width, height) {
@@ -81,7 +89,33 @@ export class CameraRig {
     const sx = s ? (Math.random() * 2 - 1) * s : 0;
     const sy = s ? (Math.random() * 2 - 1) * s : 0;
 
-    cam.position.set(this.x + sx, C.height * this.heightMul * this.scale + sy, C.distance * this.scale);
-    cam.lookAt(this.x * 0.6, 0.6, -C.lookAhead);
+    const G = CONFIG.garage;
+    const target = this.showcase ? 1 : 0;
+    this.showBlend += (target - this.showBlend) * (1 - Math.exp(-G.blend * dt));
+    if (Math.abs(target - this.showBlend) < 0.001) this.showBlend = target;
+
+    let px = this.x + sx;
+    let py = C.height * this.heightMul * this.scale + sy;
+    let pz = C.distance * this.scale;
+    let lx = this.x * 0.6;
+    let ly = 0.6;
+    let lz = -C.lookAhead;
+    if (this.showBlend > 0) {
+      // Orbit radius: far enough that the 2.6 m tuk-tuk fits the screen width.
+      this.orbit -= G.orbitSpeed * dt;
+      const tanHalfW = Math.tan((cam.fov * DEG) / 2) * cam.aspect;
+      const r = Math.max(G.orbitRadius, 2.3 / tanHalfW);
+      // Smoothstep so the move starts and ends gently.
+      const b = this.showBlend * this.showBlend * (3 - 2 * this.showBlend);
+      const lerp = (a, c) => a + (c - a) * b;
+      px = lerp(px, playerX - Math.sin(this.orbit) * r);
+      py = lerp(py, G.orbitHeight);
+      pz = lerp(pz, -Math.cos(this.orbit) * r);
+      lx = lerp(lx, playerX);
+      ly = lerp(ly, G.lookY);
+      lz = lerp(lz, 0);
+    }
+    cam.position.set(px, py, pz);
+    cam.lookAt(lx, ly, lz);
   }
 }

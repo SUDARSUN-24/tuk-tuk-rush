@@ -45,7 +45,7 @@ behave as before. The AudioContext starts on the first tap or key press
 
 ## Not in this phase
 
-Shop / unlockable tuk-tuks, missions, obstacles other than traffic, the
+Shop / unlockable tuk-tuks (done 2026-12-09 as the garage, see README), missions, obstacles other than traffic, the
 CrazyGames SDK. Candidates for Phase 3.
 
 ## Budget

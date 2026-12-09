@@ -24,7 +24,7 @@ function iconButton(label, onClick) {
 }
 
 export class Hud {
-  constructor(ui, { onMuteToggle, onPause, onPlayAgain }) {
+  constructor(ui, { onMuteToggle, onPause, onPlayAgain, onGarage }) {
     this.ui = ui;
     this.last = {};
 
@@ -35,7 +35,18 @@ export class Hud {
     const hint = el('div', 'swipe-hint text-shadow');
     hint.append(el('span', '', '‹'), el('span', 'finger'), el('span', '', '›'));
     this.startBest = el('div', 'best-line text-shadow');
-    start.append(title, el('div', 'tap-to-start text-shadow', 'Tap to start'), hint, this.startBest);
+    const garageButton = () => {
+      const b = el('button', 'btn btn-secondary garage-btn', 'Garage');
+      b.type = 'button';
+      const badge = el('span', 'badge', 'NEW');
+      badge.hidden = true;
+      b.append(badge);
+      b.addEventListener('click', (e) => { e.stopPropagation(); onGarage(); });
+      return { b, badge };
+    };
+    const startGarage = garageButton();
+    this.startGarageBadge = startGarage.badge;
+    start.append(title, el('div', 'tap-to-start text-shadow', 'Tap to start'), hint, this.startBest, startGarage.b);
     ui.addScreen('start', start);
 
     // ---------- HUD ----------
@@ -74,14 +85,19 @@ export class Hud {
     this.playAgainBtn = el('button', 'btn', 'Play again');
     this.playAgainBtn.type = 'button';
     this.playAgainBtn.addEventListener('click', (e) => { e.stopPropagation(); onPlayAgain(); });
+    const overGarage = garageButton();
+    this.overGarageBadge = overGarage.badge;
+    this.unlockHint = el('div', 'unlock-hint', 'Enough coins for a new tuk-tuk!');
     over.append(
       this.overReason,
       el('div', 'score-label', 'Score'),
       this.overScore,
       this.newBest,
       this.overStats,
+      this.unlockHint,
       this.playAgainBtn,
-      el('div', 'key-hint', 'or press Space / Enter'),
+      overGarage.b,
+      el('div', 'key-hint', 'Space / Enter: play again  ·  G: garage'),
     );
     ui.addScreen('over', over);
 
@@ -104,7 +120,8 @@ export class Hud {
     this.muteBtn.setAttribute('aria-pressed', String(muted));
   }
 
-  showStart(best, totalCoins = 0) {
+  showStart(best, totalCoins = 0, canAffordNew = false) {
+    this.startGarageBadge.hidden = !canAffordNew;
     const parts = [];
     if (best > 0) parts.push(`Best: ${best}`);
     if (totalCoins > 0) parts.push(`Coins: ${totalCoins}`);
@@ -164,7 +181,9 @@ export class Hud {
     return !first;
   }
 
-  showOver({ reason, score, best, isNewBest, distance, deliveries, nearMisses, bestCombo, coins, totalCoins }) {
+  showOver({ reason, score, best, isNewBest, distance, deliveries, nearMisses, bestCombo, coins, totalCoins, canAffordNew }) {
+    this.unlockHint.hidden = !canAffordNew;
+    this.overGarageBadge.hidden = !canAffordNew;
     this.overReason.textContent = reason === 'crash' ? 'Crashed!' : 'Out of time!';
     this.overScore.textContent = String(score);
     this.newBest.hidden = !isNewBest;
@@ -176,7 +195,7 @@ export class Hud {
       ['Close calls', nearMisses],
       ['Best combo', bestCombo > 1 ? `x${bestCombo}` : '-'],
       ['Coins this run', coins],
-      ['Total coins', totalCoins],
+      ['Coins to spend', totalCoins],
     ];
     for (const [label, value] of rows) this.overStats.append(el('span', '', label), el('span', '', String(value)));
     this.ui.show('over');

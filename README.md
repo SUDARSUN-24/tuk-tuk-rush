@@ -4,6 +4,7 @@ A low-poly 3D endless driver set in Bangkok, built for the web (CrazyGames targe
 **Phase 2** (see `PHASE2.md`): a low-poly Bangkok street built entirely in code, a run that drives from
 afternoon through sunset into night, generated sound, and game feel (close-call combos, slow motion,
 speed lines, particles). Phase 1 was the gray-box prototype that proved the driving.
+**Phase 3 (started):** a garage where coins buy new tuk-tuks.
 
 Built with [Three.js](https://threejs.org) and [Vite](https://vite.dev), plain JavaScript. All game code and art are original.
 
@@ -45,6 +46,8 @@ separate chunk that only downloads once a model file is configured.
 | Play again | Button, Space / Enter | Button |
 | Pause / resume | P or Esc, pause button | Pause button (auto-pauses when the tab is hidden) |
 | Mute | M, speaker button | Speaker button |
+| Garage | G, Garage button (start and results screens) | Garage button |
+| In the garage | ← → browse, Enter buy / drive, Esc or G back | Arrows or swipe, buttons |
 
 ## How it plays
 
@@ -54,7 +57,20 @@ separate chunk that only downloads once a model file is configured.
 - **Crash = game over.** The run timer reaching 0 also ends the run.
 - **Close call:** swerve out of a lane just before a car would hit you; when it passes in the lane next to you, +1 coin and a small camera shake. Each car counts once.
 - **Deliveries:** drive through the green beam to pick up a passenger, then reach an orange drop-off before the order countdown ends. A missed drop-off spawns another one while time remains. Success gives coins (more if fast) and +8 s on the run timer.
-- Score = metres driven + 10 × coins. Best score, total coins and the mute setting are saved in `localStorage` (and the game still works if storage is blocked).
+- **Garage:** coins are a balance you can spend. Six tuk-tuks, each with its own paint and a small perk:
+
+  | Tuk-tuk | Price | Perk |
+  | --- | --- | --- |
+  | Bangkok Blue | free | none |
+  | Mango Taxi | 150 | +4 s on the clock |
+  | Chili Racer | 350 | snappier steering |
+  | Jasmine | 700 | combos last 1 s longer |
+  | Night Neon | 1200 | +3 coins per delivery |
+  | Golden Garuda | 2000 | +20% coins from everything |
+
+  The garage shows the tuk-tuk cruising at dusk with the camera circling it; locked ones can be previewed.
+  A NEW badge and a line on the results screen say when you can afford one. Prices, perks and paint are in `CONFIG.tuktuks`.
+- Score = metres driven + 10 × coins. Best score, coins, owned and selected tuk-tuks and the mute setting are saved in `localStorage` (and the game still works if storage is blocked).
 
 ## Folder structure
 
@@ -76,14 +92,15 @@ src/
     debug.js         ?debug flag + FPS/draw-call counter
   game/              Tuk-Tuk Rush only
     config.js        Every tuning number (speeds, lanes, spawn rates, timers, camera)
-    TukTukRush.js    State machine: start -> playing <-> paused -> over -> restart
+    TukTukRush.js    State machine: start -> playing <-> paused -> over -> restart; start/over <-> garage
     road.js          9 recycled road segments + building rows
-    player.js        Tuk-tuk primitive, spring lane change, tilt
+    player.js        Tuk-tuk built from a paint scheme (cached per scheme), spring lane change, tilt
     traffic.js       Pooled cars/vans, row spawning, difficulty ramp
     collision.js     Box collision + near-miss rule
     delivery.js      Pickup/dropoff markers and order countdown
-    cameraRig.js     Chase camera, portrait fit, speed FOV, trauma shake
+    cameraRig.js     Chase camera, portrait fit, speed FOV, trauma shake, garage orbit
     hud.js           Start / HUD / pause / game-over / ad screens (DOM)
+    garage.js        Garage screen: owned + selected tuk-tuks (saved), buy and choose
     geometry.js      Merged vertex-coloured meshes; per-vertex glow in the one shared material
     dayCycle.js      Sky dome, sun/moon/stars, fog, lights and glow from afternoon to night
     effects.js       Pooled instanced particles (smoke, sparks) and speed lines

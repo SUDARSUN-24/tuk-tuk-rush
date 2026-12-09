@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CONFIG, laneX } from './config.js';
+import { CONFIG, laneX, tuktukById } from './config.js';
 import { ball, box, cylinder, wheel, blobShadow, merge, sharedMaterial, tiltedBox } from './geometry.js';
 import { createSwappable } from '../core/models.js';
 
@@ -7,14 +7,18 @@ const P = CONFIG.player;
 
 /**
  * Low-poly Bangkok tuk-tuk facing -z, ~1.3 m wide, 2.4 m long. We mostly see it from
- * behind, so the back carries the detail: red bench, striped canopy valance, tail
- * lights, number plate and a little glowing roof sign. One merged mesh = 1 draw call.
+ * behind, so the back carries the detail: bench, striped canopy valance, tail lights,
+ * number plate and a little glowing roof sign. The garage shows it from all sides.
+ * `paint` comes from CONFIG.tuktuks. Returns ONE merged geometry = 1 draw call.
  */
-function buildTukTuk() {
-  const body = '#1f6fd1';
-  const trim = '#ffcf2e';
+function buildTukTukGeometry(paint) {
+  const body = paint.body;
+  const trim = paint.trim;
+  const trimGlow = paint.trimGlow || 0;
   const chrome = '#d9dde2';
-  const seat = '#9b1d32';
+  const seat = paint.seat;
+  const [stripeA, stripeB] = paint.stripes;
+  const extras = new Set(paint.extras || []);
   const parts = [
     blobShadow(1.75, 3.0),
     box(1.3, 0.14, 2.3, 0, 0.32, 0.1, '#2a2d33'), // floor
@@ -27,14 +31,14 @@ function buildTukTuk() {
     box(0.42, 0.2, 0.03, 0, 0.55, 1.27, '#f4f1e8'), // number plate
     box(0.3, 0.05, 0.035, 0, 0.58, 1.29, '#3a3a3a'),
     box(0.09, 0.09, 0.4, 0.46, 0.3, 1.25, '#7d7d7d'), // exhaust pipe
-    // Red bench seat
+    // Bench seat
     box(1.12, 0.18, 0.6, 0, 0.95, 0.72, seat),
     box(1.16, 0.62, 0.16, 0, 1.25, 1.08, seat),
     // Driver's nose, fairing and headlight
     box(0.78, 0.55, 0.8, 0, 0.6, -0.85, body),
     tiltedBox(0.72, 0.55, 0.1, 0, 0.98, -1.18, -0.35, 0, 0, body),
     box(0.26, 0.2, 0.08, 0, 0.82, -1.27, '#fff6d0', 1.4),
-    box(0.55, 0.12, 0.12, 0, 0.42, -1.3, trim), // bumper
+    box(0.55, 0.12, 0.12, 0, 0.42, -1.3, trim, trimGlow), // bumper
     // Windscreen and handlebar
     box(0.95, 0.5, 0.04, 0, 1.45, -1.08, '#bfe3f5'),
     box(0.75, 0.05, 0.05, 0, 1.22, -0.78, '#333'),
@@ -47,14 +51,17 @@ function buildTukTuk() {
     tiltedBox(0.1, 0.1, 0.45, 0.25, 1.32, -0.6, 0.35, 0, 0, '#f5f5f0'),
     // Canopy: two stacked layers and a striped valance all round
     box(1.48, 0.1, 2.55, 0, 1.96, -0.02, body),
-    box(1.3, 0.12, 2.25, 0, 2.07, -0.02, '#185cb0'),
-    box(0.8, 0.22, 0.05, 0, 2.2, 1.12, '#ff3d7f', 1.0), // roof sign, lit at night
+    box(1.3, 0.12, 2.25, 0, 2.07, -0.02, paint.canopy),
+    box(0.8, 0.22, 0.05, 0, 2.2, 1.12, paint.sign, 1.0), // roof sign, lit at night
     box(0.5, 0.08, 0.06, 0, 2.2, 1.14, '#fffaf0', 1.2),
-    box(0.04, 0.18, 2.55, -0.74, 1.84, -0.02, trim),
-    box(0.04, 0.18, 2.55, 0.74, 1.84, -0.02, trim),
+    box(0.04, 0.18, 2.55, -0.74, 1.84, -0.02, trim, trimGlow),
+    box(0.04, 0.18, 2.55, 0.74, 1.84, -0.02, trim, trimGlow),
   ];
   for (let k = 0; k < 7; k++) {
-    parts.push(box(1.48 / 7, 0.2, 0.05, -0.74 + (k + 0.5) * (1.48 / 7), 1.84, 1.26, k % 2 ? '#2bb673' : trim));
+    const x = -0.74 + (k + 0.5) * (1.48 / 7);
+    const on = k % 2 === 0;
+    parts.push(box(1.48 / 7, 0.2, 0.05, x, 1.84, 1.26, on ? stripeA : stripeB, trimGlow * (on ? 1 : 0.8)));
+    parts.push(box(1.48 / 7, 0.2, 0.05, x, 1.84, -1.3, on ? stripeA : stripeB, trimGlow * (on ? 1 : 0.8))); // front valance
   }
   for (const [x, z] of [[-0.64, -1.1], [0.64, -1.1], [-0.64, 1.18], [0.64, 1.18]]) {
     parts.push(cylinder(0.035, 0.035, 1.05, x, 1.38, z, chrome, 5)); // roof pillars
@@ -63,7 +70,56 @@ function buildTukTuk() {
   parts.push(box(0.06, 0.5, 0.06, 0, 0.55, -1.0, chrome)); // fork
   parts.push(wheel(0.3, 0.22, -0.62, 0.3, 0.8));
   parts.push(wheel(0.3, 0.22, 0.62, 0.3, 0.8));
-  return new THREE.Mesh(merge(parts), sharedMaterial);
+
+  if (extras.has('checker')) {
+    // Taxi checker band along both sides of the tub.
+    for (let k = 0; k < 8; k++) {
+      const z = -0.05 + k * 0.165;
+      for (const side of [-1, 1]) {
+        parts.push(box(0.02, 0.08, 0.165, side * 0.68, 0.76, z, k % 2 ? '#1d1d22' : '#f5f5f0'));
+      }
+    }
+  }
+  if (extras.has('racing')) {
+    // Twin white racing stripes over the roof and nose, a number roundel on the side.
+    for (const x of [-0.12, 0.12]) {
+      parts.push(box(0.12, 0.02, 2.26, x, 2.135, -0.02, '#f2f2f2'));
+      parts.push(box(0.1, 0.02, 0.8, x, 0.88, -0.85, '#f2f2f2'));
+    }
+    for (const side of [-1, 1]) {
+      parts.push(cylinder(0.17, 0.17, 0.02, 0, 0, 0, '#f2f2f2', 10).rotateZ(Math.PI / 2).translate(side * 0.68, 0.6, 0.55));
+      parts.push(cylinder(0.11, 0.11, 0.02, 0, 0, 0, '#1d1d22', 10).rotateZ(Math.PI / 2).translate(side * 0.69, 0.6, 0.55));
+    }
+  }
+  if (extras.has('garland')) {
+    // Jasmine garland (phuang malai) hanging across the windscreen, with a red rose.
+    for (let k = 0; k <= 10; k++) {
+      const u = k / 10 * 2 - 1;
+      const x = u * 0.44;
+      const y = 1.72 - 0.16 * (1 - u * u);
+      parts.push(ball(0.045, x, y, -1.13, k % 3 === 0 ? '#ffd84a' : '#fffdf5'));
+    }
+    parts.push(ball(0.07, 0, 1.5, -1.14, '#e0284f'));
+    parts.push(box(0.02, 0.22, 0.02, 0, 1.4, -1.14, '#fffdf5'));
+  }
+  if (extras.has('underglow')) {
+    // Neon strips under the floor: they light up at night like the shop signs.
+    parts.push(box(0.05, 0.05, 2.1, -0.64, 0.22, 0.1, '#ff3df0', 1.8));
+    parts.push(box(0.05, 0.05, 2.1, 0.64, 0.22, 0.1, '#ff3df0', 1.8));
+    parts.push(box(1.2, 0.05, 0.05, 0, 0.22, 1.2, '#36f1ff', 1.8));
+  }
+  if (extras.has('garuda')) {
+    // A gold temple spire on the roof, red pennants on the back pillars, gold emblem.
+    parts.push(cylinder(0.11, 0.16, 0.08, 0, 2.17, -0.02, '#e3b23c', 8));
+    parts.push(cylinder(0.0, 0.09, 0.42, 0, 2.42, -0.02, '#ffd75e', 8, 0.4));
+    parts.push(ball(0.05, 0, 2.66, -0.02, '#ffd75e', 0.6));
+    for (const side of [-1, 1]) {
+      parts.push(cylinder(0.015, 0.015, 0.55, side * 0.64, 2.25, 1.18, '#ffd75e', 4));
+      parts.push(box(0.02, 0.16, 0.3, side * 0.64, 2.43, 1.34, '#d42030'));
+    }
+    parts.push(tiltedBox(0.16, 0.16, 0.02, 0, 0.92, 1.27, 0, 0, Math.PI / 4, '#ffd75e', 0.5));
+  }
+  return merge(parts);
 }
 
 /** A passenger on the bench, shown while an order is being carried. */
@@ -125,11 +181,15 @@ function buildHeadlightBeam() {
  */
 export class Player {
   constructor(scene) {
-    this.object = createSwappable(buildTukTuk, CONFIG.models.tuktuk);
+    // One cached geometry per paint scheme: flicking through the garage never rebuilds.
+    this.geometries = new Map();
+    this.body = new THREE.Mesh(this.geometryFor(CONFIG.tuktuks[0]), sharedMaterial);
+    this.object = createSwappable(() => this.body, CONFIG.models.tuktuk);
     this.passenger = buildPassenger();
     this.beam = buildHeadlightBeam();
     this.object.add(this.passenger, this.beam);
     scene.add(this.object);
+    this.laneSpring = P.laneSpring;
     this.width = P.width;
     this.length = P.length;
     this.reset();
@@ -145,6 +205,16 @@ export class Player {
     this.object.rotation.set(0, 0, 0);
     this.object.visible = true;
     this.passenger.visible = false;
+  }
+
+  geometryFor(tuk) {
+    if (!this.geometries.has(tuk.id)) this.geometries.set(tuk.id, buildTukTukGeometry(tuk.paint));
+    return this.geometries.get(tuk.id);
+  }
+
+  /** Repaint the tuk-tuk with a garage scheme (by id). */
+  setSkin(id) {
+    this.body.geometry = this.geometryFor(tuktukById(id));
   }
 
   setPassenger(on) { this.passenger.visible = on; }
@@ -179,7 +249,7 @@ export class Player {
   update(dt, time, speedFactor) {
     // Two sub-steps keep the stiff spring stable even on a 50 ms frame.
     const target = laneX(this.lane);
-    const w = P.laneSpring;
+    const w = this.laneSpring;
     const h = dt / 2;
     for (let i = 0; i < 2; i++) {
       const acc = w * w * (target - this.x) - 2 * w * this.vx;

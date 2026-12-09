@@ -10,6 +10,7 @@ import { Hud } from './hud.js';
 import { DayCycle } from './dayCycle.js';
 import { Particles, SpeedLines } from './effects.js';
 import { registerSounds } from './sounds.js';
+import { Garage } from './garage.js';
 import { DEBUG } from '../core/debug.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -18,6 +19,7 @@ const tmpVec = new THREE.Vector3();
 /**
  * Tuk-Tuk Rush: owns the game state and wires the core services together.
  * States: 'start' (attract mode) -> 'playing' <-> 'paused'
+ *         'start' | 'over' -> 'garage' -> 'start'
  *         'playing' -> 'over' -> 'restarting' (midgame ad) -> 'playing'
  */
 export class TukTukRush {
@@ -60,10 +62,18 @@ export class TukTukRush {
       onMuteToggle: () => this.toggleMute(),
       onPause: () => this.pause(),
       onPlayAgain: () => this.playAgain(),
+      onGarage: () => this.openGarage(),
     });
+    this.garage = new Garage(ui, save, {
+      onPreview: (id) => this.player.setSkin(id),
+      onBuy: (tuk) => this.onBuy(tuk),
+      onClose: () => this.closeGarage(),
+      onDenied: () => { this.audio.play('fail'); this.rig.addShake(0.15); },
+    });
+    this.applyTukTuk();
     this.hud.setMuted(audio.isMuted());
     audio.onChange((muted) => this.hud.setMuted(muted));
-    this.hud.showStart(this.bestScore, this.totalCoins);
+    this.hud.showStart(this.bestScore, this.totalCoins, this.garage.canAffordNew());
 
     // Tab hidden mid-run: show our pause screen. The loop has already stopped itself;
     // when the tab comes back, the player taps to resume instead of crashing straight away.
@@ -81,18 +91,29 @@ export class TukTukRush {
     // Handles "any input" states. Returns true if the input was used up.
     const common = () => {
       if (this.platform.isAdRunning()) return true; // ignore everything during ads
+      if (this.state === 'garage') return true; // the garage has its own controls
       if (this.state === 'start') { this.startRun(); return true; }
       if (this.state === 'paused') { this.resume(); return true; }
       return false;
     };
-    input.on('left', () => { if (!common() && this.state === 'playing') this.steer(-1); });
-    input.on('right', () => { if (!common() && this.state === 'playing') this.steer(1); });
+    const side = (dir) => {
+      if (this.state === 'garage' && !this.platform.isAdRunning()) this.garageStep(dir);
+      else if (!common() && this.state === 'playing') this.steer(dir);
+    };
+    input.on('left', () => side(-1));
+    input.on('right', () => side(1));
     input.on('up', common);
     input.on('down', common);
     input.on('tap', common);
-    input.on('confirm', () => { if (!common() && this.state === 'over') this.playAgain(); });
+    input.on('confirm', () => {
+      if (this.state === 'garage') this.garage.primary();
+      else if (!common() && this.state === 'over') this.playAgain();
+    });
     input.on('key', ({ code }) => {
+      if (this.platform.isAdRunning()) return;
       if (code === 'KeyM') this.toggleMute();
+      else if (this.state === 'garage' && (code === 'Escape' || code === 'Backspace' || code === 'KeyG')) this.closeGarage();
+      else if (code === 'KeyG' && (this.state === 'start' || this.state === 'over')) this.openGarage();
       else if (code === 'KeyP' || code === 'Escape') {
         if (this.state === 'playing') this.pause();
         else if (this.state === 'paused') this.resume();
@@ -146,6 +167,51 @@ export class TukTukRush {
     this.dayCycle.set(t);
   }
 
+  // ---------------------------------------------------------------- garage
+  /** Paint and perks of the tuk-tuk the player drives. */
+  applyTukTuk() {
+    const tuk = this.garage.selected;
+    this.player.setSkin(tuk.id);
+    this.perk = tuk.perk;
+    this.player.laneSpring = tuk.perk.laneSpring || CONFIG.player.laneSpring;
+  }
+
+  openGarage() {
+    if (this.state === 'over' && (this.overDelay > 0 || this.time - this.overShownAt < 0.3)) return;
+    if (this.state !== 'start' && this.state !== 'over') return;
+    this.state = 'garage';
+    // Clear the road so the showcase is just the tuk-tuk cruising down the street.
+    this.traffic.reset();
+    this.delivery.reset();
+    this.particles.clear();
+    this.player.reset();
+    this.dayTimeOverride = null;
+    this.rig.setShowcase(true);
+    this.garage.open();
+  }
+
+  garageStep(dir) {
+    this.garage.step(dir);
+    this.audio.play('swerve');
+  }
+
+  closeGarage() {
+    if (this.state !== 'garage') return;
+    this.applyTukTuk(); // back to the one you drive, if you were only looking
+    this.rig.setShowcase(false);
+    this.state = 'start';
+    this.hud.showStart(this.bestScore, this.totalCoins, this.garage.canAffordNew());
+  }
+
+  onBuy(tuk) {
+    this.audio.play('delivered');
+    this.applyTukTuk();
+    const x = this.player.x;
+    this.particles.burst(x, 2.4, 0, 40, { speed: 5, up: 7, gravity: 9, life: 1.4, size: 0.16, color: '#ffcf2e' });
+    this.particles.burst(x, 2.4, 0, 20, { speed: 4, up: 6, gravity: 9, life: 1.4, size: 0.14, color: '#ff7ad9' });
+    this.ui.popup(`${tuk.name} unlocked!`, this.gfx.width / 2, this.gfx.height * 0.18, 'big');
+  }
+
   steer(dir) {
     const from = this.player.steer(dir);
     if (from < 0) return;
@@ -163,13 +229,15 @@ export class TukTukRush {
     this.bestCombo = 0;
     this.lastNearMissAt = -99;
     this.deliveries = 0;
-    this.timeLeft = CONFIG.run.startTime;
+    this.timeLeft = CONFIG.run.startTime + (this.perk?.startTime || 0);
+    this.coinFraction = 0; // Golden Garuda's +20 % builds up here until it makes a whole coin
   }
 
   get difficulty() { return clamp01(this.elapsed / CONFIG.difficultyRampSeconds); }
   get relSpeed() { return this.speed - CONFIG.traffic.speed; }
 
   startRun() {
+    this.applyTukTuk();
     this.resetRun();
     this.player.reset();
     this.traffic.reset();
@@ -231,6 +299,7 @@ export class TukTukRush {
       coins: this.coins,
       totalCoins,
     };
+    this.result.canAffordNew = this.garage.canAffordNew();
     this.overDelay = 0.7; // let the crash land before covering it with the results
     this.hud.update(this.hudState());
   }
@@ -249,7 +318,7 @@ export class TukTukRush {
     this.time += dt;
 
     if (this.state === 'playing') this.updatePlaying(dt);
-    else if (this.state === 'start') this.speed = CONFIG.speed.attract;
+    else if (this.state === 'start' || this.state === 'garage') this.speed = CONFIG.speed.attract;
     else if (this.state === 'over' && this.overDelay > 0) {
       this.speed *= Math.exp(-8 * dt);
       this.overDelay -= dt;
@@ -280,13 +349,14 @@ export class TukTukRush {
     const C = CONFIG.dayCycle;
     let t = C.attract;
     if (this.dayTimeOverride != null) t = this.dayTimeOverride;
+    else if (this.state === 'garage') t = CONFIG.garage.dayTime;
     else if (this.state !== 'start') t = C.start + (1 - C.start) * clamp01(this.elapsed / C.seconds);
     this.dayCycle.set(t);
     this.dayCycle.update();
     this.player.setNight(this.dayCycle.night);
 
     const moving = this.speed > 1;
-    if (moving && this.state !== 'over') {
+    if (moving && this.state !== 'over' && this.state !== 'garage') { // no smoke clouding the showcase
       this.exhaustTimer -= dt * (0.6 + sf);
       if (this.exhaustTimer <= 0) {
         this.exhaustTimer += 1 / CONFIG.effects.exhaustPerSecond;
@@ -303,7 +373,8 @@ export class TukTukRush {
     const lines = this.state === 'playing' ? clamp01((sf - S) / (1 - S)) + (this.slowTimer > 0 ? 0.4 : 0) : 0;
     this.speedLines.update(dt, Math.max(0, this.speed), clamp01(lines));
 
-    this.audio.setLoop('engine', { speed: this.state === 'start' ? 0.1 : sf, on: this.state === 'playing' || this.state === 'start' });
+    const idle = this.state === 'start' || this.state === 'garage';
+    this.audio.setLoop('engine', { speed: idle ? 0.1 : sf, on: this.state === 'playing' || idle });
   }
 
   updatePlaying(dt) {
@@ -355,7 +426,7 @@ export class TukTukRush {
         this.ui.popup('Passenger on board!', cx, cy, 'big');
         break;
       case 'delivered': {
-        const coins = D.coins + Math.floor(ev.secondsLeft * D.coinsPerSecondLeft);
+        const coins = D.coins + (this.perk.deliveryCoins || 0) + Math.floor(ev.secondsLeft * D.coinsPerSecondLeft);
         this.deliveries++;
         this.addCoins(coins);
         this.player.setPassenger(false);
@@ -384,7 +455,8 @@ export class TukTukRush {
     const N = CONFIG.nearMiss;
     this.nearMissCount++;
     // Chained close calls build a combo that multiplies the coins.
-    this.combo = this.elapsed - this.lastNearMissAt < N.comboWindow ? Math.min(N.maxCombo, this.combo + 1) : 1;
+    const comboWindow = N.comboWindow + (this.perk.comboWindow || 0);
+    this.combo = this.elapsed - this.lastNearMissAt < comboWindow ? Math.min(N.maxCombo, this.combo + 1) : 1;
     this.lastNearMissAt = this.elapsed;
     this.bestCombo = Math.max(this.bestCombo, this.combo);
     const coins = N.coins * this.combo;
@@ -402,7 +474,10 @@ export class TukTukRush {
   }
 
   addCoins(n) {
-    this.coins += n;
+    this.coinFraction += n * (this.perk.coinBonus || 0);
+    const extra = Math.floor(this.coinFraction);
+    this.coinFraction -= extra;
+    this.coins += n + extra;
     this.audio.play('coin', { pitch: 1 + Math.min(this.combo, 5) * 0.06 });
   }
 

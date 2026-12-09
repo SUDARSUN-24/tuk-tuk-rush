@@ -128,10 +128,58 @@ export const CONFIG = {
     engine: 0.22, // engine loop volume at full speed (master volume is 0.6, in core/audio.js)
   },
 
+  /**
+   * Garage: tuk-tuks bought with coins. A typical run earns ~40-100 coins, so the first
+   * unlock comes after a few runs and the last one is a long-term goal.
+   * Perks are small on purpose: a new tuk-tuk should feel nicer, not make the game easy.
+   *   startTime: extra seconds on the clock    laneSpring: steering snappiness (default 19)
+   *   comboWindow: extra seconds to chain      deliveryCoins: extra coins per delivery
+   *   coinBonus: share of extra coins on everything (0.2 = +20 %)
+   * paint: body, canopy (roof top), trim (side rails + valance), seat, stripes (valance
+   *   pair), sign (roof sign), trimGlow (> 0 = neon trim), extras (decorations in player.js)
+   */
+  tuktuks: [
+    {
+      id: 'classic', name: 'Bangkok Blue', price: 0, perkText: 'The classic. No perk, all style.', perk: {},
+      paint: { body: '#1f6fd1', canopy: '#185cb0', trim: '#ffcf2e', seat: '#9b1d32', stripes: ['#ffcf2e', '#2bb673'], sign: '#ff3d7f' },
+    },
+    {
+      id: 'mango', name: 'Mango Taxi', price: 150, perkText: '+4 s on the clock', perk: { startTime: 4 },
+      paint: { body: '#ffc21a', canopy: '#1e9b55', trim: '#1e9b55', seat: '#2a2d33', stripes: ['#1e9b55', '#ffc21a'], sign: '#2bdc6b', extras: ['checker'] },
+    },
+    {
+      id: 'chili', name: 'Chili Racer', price: 350, perkText: 'Snappier steering', perk: { laneSpring: 24 },
+      paint: { body: '#d8232a', canopy: '#1d1d22', trim: '#f2f2f2', seat: '#1d1d22', stripes: ['#f2f2f2', '#1d1d22'], sign: '#ff9a1f', extras: ['racing'] },
+    },
+    {
+      id: 'jasmine', name: 'Jasmine', price: 700, perkText: 'Combos last 1 s longer', perk: { comboWindow: 1 },
+      paint: { body: '#f6efe4', canopy: '#ff8fb8', trim: '#e0b13a', seat: '#c2185b', stripes: ['#ff8fb8', '#fff6fa'], sign: '#ff4fa3', extras: ['garland'] },
+    },
+    {
+      id: 'neon', name: 'Night Neon', price: 1200, perkText: '+3 coins per delivery', perk: { deliveryCoins: 3 },
+      paint: { body: '#2a2a3a', canopy: '#17171f', trim: '#36f1ff', trimGlow: 1.3, seat: '#5b2a86', stripes: ['#ff3df0', '#36f1ff'], sign: '#ff3df0', extras: ['underglow'] },
+    },
+    {
+      id: 'garuda', name: 'Golden Garuda', price: 2000, perkText: '+20% coins from everything', perk: { coinBonus: 0.2 },
+      paint: { body: '#e3b23c', canopy: '#b3122e', trim: '#fff0b0', seat: '#b3122e', stripes: ['#b3122e', '#e3b23c'], sign: '#ffd75e', extras: ['garuda'] },
+    },
+  ],
+
+  garage: {
+    orbitSpeed: 0.35, // radians per second around the tuk-tuk
+    orbitHeight: 2.6,
+    orbitRadius: 7.4, // grows on narrow screens so the whole tuk-tuk fits
+    lookY: -0.7, // aim below the tuk-tuk so it sits in the top half, above the garage panel
+    dayTime: 0.66, // the garage sits at dusk so neon trim and lights glow (see dayCycle)
+    blend: 4, // how fast the camera moves between the chase view and the garage view
+  },
+
   /** Swap a primitive for a real model by pointing at a file in /public/models. */
   models: {
     tuktuk: null, // e.g. 'models/tuktuk.glb'
   },
 };
 
-export const laneX = (lane) => (lane - (CONFIG.lanes.count - 1) / 2) * CONFIG.lanes.width;
+export const tuktukById = (id) => CONFIG.tuktuks.find((t) => t.id === id) || CONFIG.tuktuks[0];
+
+export const laneX =(lane) => (lane - (CONFIG.lanes.count - 1) / 2) * CONFIG.lanes.width;
