@@ -201,6 +201,13 @@ export class Player {
     this.vx = 0;
     this.roll = 0;
     this.yaw = 0;
+    this.air = 0; // height above the road (jumps)
+    this.vy = 0;
+    this.lean = 0; // 0 = four wheels, 1 = fully up on two wheels
+    this.leanTarget = 0;
+    this.leanSide = 1; // which side it leans toward (-1 left, +1 right)
+    this.spin = 0; // extra yaw from an air spin
+    this.width = P.width;
     this.object.position.set(this.x, 0, 0);
     this.object.rotation.set(0, 0, 0);
     this.object.visible = true;
@@ -265,10 +272,22 @@ export class Player {
     this.roll += (rollTarget - this.roll) * k;
     this.yaw += (yawTarget - this.yaw) * k;
 
+    this.lean += (this.leanTarget - this.lean) * (1 - Math.exp(-14 * dt));
+    if (this.lean < 0.002) this.lean = 0;
+
+    // Two wheels: rotate about the wheels still on the road (x = side * 0.62), not the
+    // middle, so the tuk-tuk lifts on one side instead of sinking into the road.
+    const tilt = -this.leanSide * P.twoWheelAngle * this.lean;
+    const pivot = this.leanSide * 0.62;
+    const ox = pivot - pivot * Math.cos(tilt);
+    const oy = -pivot * Math.sin(tilt);
+
     const o = this.object;
-    o.position.x = this.x;
-    o.position.y = Math.abs(Math.sin(time * 22)) * 0.025 * (0.4 + speedFactor); // engine judder
-    o.rotation.z = this.roll;
-    o.rotation.y = this.yaw;
+    o.position.x = this.x + ox;
+    const judder = this.air > 0 ? 0 : Math.abs(Math.sin(time * 22)) * 0.025 * (0.4 + speedFactor);
+    o.position.y = judder + this.air + oy;
+    o.rotation.z = this.roll + tilt;
+    o.rotation.y = this.yaw + this.spin;
+    o.rotation.x = this.air > 0 ? -Math.min(0.25, this.vy * 0.025) : 0; // nose up going up, down coming down
   }
 }

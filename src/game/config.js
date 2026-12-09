@@ -45,33 +45,34 @@ export const CONFIG = {
    *   gap: metres between rows of traffic       two: chance a row blocks 2 lanes (never 3)
    *   change: chance a car plans a lane change  moto: chance of a weaving motorbike taxi
    *   bus: chance of a long city bus            van: chance of a van or songthaew
+   *   ramp: chance of a car-carrier ramp truck  police: chance of a police car (honk = chase!)
    * `thai` is the district name in Thai script, shown small under the English name.
    */
   districts: [
     {
       name: 'Khao San Road', thai: 'ถนนข้าวสาร', length: 650,
       fact: 'Backpacker street: banana pancakes, neon and music until late.',
-      gap: 30, two: 0.18, change: 0, moto: 0, bus: 0, van: 0.2, zones: ['market'], zoneRows: 3,
+      gap: 30, two: 0.18, change: 0, moto: 0, bus: 0, van: 0.2, ramp: 0.03, police: 0, zones: ['market'], zoneRows: 3,
     },
     {
       name: 'Yaowarat', thai: 'เยาวราช', length: 850,
       fact: "Bangkok's Chinatown: gold shops by day, famous street food by night.",
-      gap: 26, two: 0.32, change: 0.18, moto: 0.15, bus: 0, van: 0.25, zones: ['market', 'monsoon'], zoneRows: 4,
+      gap: 26, two: 0.32, change: 0.18, moto: 0.15, bus: 0, van: 0.25, ramp: 0.04, police: 0.03, zones: ['market', 'monsoon'], zoneRows: 4,
     },
     {
       name: 'Sukhumvit', thai: 'สุขุมวิท', length: 1050,
       fact: 'Thanon Sukhumvit runs from Bangkok all the way to the Cambodian border.',
-      gap: 23, two: 0.42, change: 0.28, moto: 0.22, bus: 0.08, van: 0.25, zones: ['roadworks', 'monsoon'], zoneRows: 4,
+      gap: 23, two: 0.42, change: 0.28, moto: 0.22, bus: 0.08, van: 0.25, ramp: 0.05, police: 0.04, zones: ['roadworks', 'monsoon'], zoneRows: 4,
     },
     {
       name: 'Silom', thai: 'สีลม', length: 1250,
       fact: 'Office towers by day, night markets and rooftop bars by night.',
-      gap: 21, two: 0.52, change: 0.36, moto: 0.28, bus: 0.12, van: 0.25, zones: ['roadworks', 'market'], zoneRows: 5,
+      gap: 21, two: 0.52, change: 0.36, moto: 0.28, bus: 0.12, van: 0.25, ramp: 0.05, police: 0.05, zones: ['roadworks', 'market'], zoneRows: 5,
     },
     {
       name: 'Ratchada Rush Hour', thai: 'รัชดา', length: Infinity,
       fact: 'Rot tit! ("traffic jam!") Survive Bangkok rush hour as long as you can.',
-      gap: 19, two: 0.62, change: 0.45, moto: 0.32, bus: 0.15, van: 0.25, zones: ['roadworks', 'market', 'monsoon'], zoneRows: 6,
+      gap: 19, two: 0.62, change: 0.45, moto: 0.32, bus: 0.15, van: 0.25, ramp: 0.06, police: 0.06, zones: ['roadworks', 'market', 'monsoon'], zoneRows: 6,
     },
   ],
 
@@ -97,7 +98,7 @@ export const CONFIG = {
   /** What each zone contains (weights). Districts list which zones they use. */
   zones: {
     market: { title: 'Street market spills onto the road!', mix: { cart: 0.6, dog: 0.4 } },
-    roadworks: { title: 'Roadworks ahead!', mix: { roadworks: 0.75, puddle: 0.25 } },
+    roadworks: { title: 'Roadworks ahead!', mix: { roadworks: 0.6, puddle: 0.2, ramp: 0.2 } },
     monsoon: { title: 'Monsoon flooding ahead!', mix: { puddle: 0.6, dog: 0.2, roadworks: 0.2 } },
   },
 
@@ -142,6 +143,29 @@ export const CONFIG = {
     maxRoll: 0.22, // radians (~12 degrees)
     yawPerSpeed: 0.012,
     maxYaw: 0.22,
+    twoWheelAngle: 0.42, // radians of tilt up on two wheels
+  },
+
+  /**
+   * Stunts.
+   * Two wheels: two swerves within `window` seconds pop the tuk-tuk onto two wheels.
+   *   Swerve the OTHER way to land (bonus); the SAME way again tips it over (crash).
+   *   Coins tick up while up; it lands by itself after `maxSeconds`.
+   * Jumps: off a ramp truck or a roadworks ramp. Swipe up / W / Up in the air to spin.
+   *   Landing on a vehicle is a crash.
+   */
+  stunts: {
+    twoWheel: { window: 0.45, maxSeconds: 3, coinEvery: 0.4, landBonus: 5, minBeforeLand: 0.35, width: 0.85 },
+    jump: { speed: 10.7, gravity: 18, spinSeconds: 0.45, spinCoins: 5 }, // ~1.2 s in the air, 3.2 m high
+  },
+
+  /** Police: honk at a police car and a chase car follows you. */
+  police: {
+    seconds: 20, // survive this long to escape
+    catchSeconds: 1.5, // lined up right behind you for this long = busted
+    escapeCoins: 25,
+    bustedTime: 10, // seconds lost
+    bustedCoins: 0.25, // share of this run's coins lost
   },
 
   /** Hitboxes shrink a bit: a crash that "looked like a miss" feels unfair. */
@@ -168,6 +192,8 @@ export const CONFIG = {
     van: { width: 1.95, length: 5.2, height: 2.15 }, // also the songthaew (pickup-truck bus)
     bus: { width: 2.3, length: 9.0, height: 3.0 }, // red-and-cream Bangkok city bus
     moto: { width: 0.8, length: 2.0, height: 1.7 }, // motorbike taxi, rider in an orange vest
+    ramp: { width: 2.3, length: 7.5, height: 1.9 }, // car-carrier truck with its ramp down: a jump
+    police: { width: 1.8, length: 3.9, height: 1.6 },
   },
 
   traffic: {

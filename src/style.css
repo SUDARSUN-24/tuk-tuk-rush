@@ -471,3 +471,36 @@ html, body {
 .power-chip.double { color: #ffd23f; }
 .power-chip.shield { color: #ffe27a; box-shadow: inset 0 0 0 2px #e3b23c; }
 .popup.power { font-size: 28px; color: #ffb020; }
+
+/* ---------- stunts and police ---------- */
+.stunt-prompt {
+  position: absolute;
+  left: 50%;
+  top: 58%;
+  transform: translateX(-50%);
+  padding: 6px 14px;
+  border-radius: 12px;
+  background: rgba(20, 28, 45, 0.75);
+  box-shadow: inset 0 0 0 2px #ff7ad9;
+  font-size: 18px;
+  font-weight: 900;
+  white-space: nowrap;
+  animation: pulse 0.6s ease-in-out infinite;
+}
+.chase-chip {
+  position: absolute;
+  left: 50%;
+  bottom: calc(110px + var(--safe-bottom));
+  transform: translateX(-50%);
+  min-width: 170px;
+  padding: 6px 12px 8px;
+  border-radius: 12px;
+  background: rgba(20, 28, 45, 0.8);
+  font-size: 15px;
+  font-weight: 900;
+  text-align: center;
+  animation: siren-glow 0.5s steps(2) infinite;
+}
+.chase-track { height: 6px; margin-top: 4px; border-radius: 3px; background: rgba(255, 255, 255, 0.2); overflow: hidden; }
+.chase-bar { height: 100%; width: 0; background: #ff2340; }
+@keyframes siren-glow { 0% { box-shadow: inset 0 0 0 2px #ff2340; } 100% { box-shadow: inset 0 0 0 2px #2f6bff; } }

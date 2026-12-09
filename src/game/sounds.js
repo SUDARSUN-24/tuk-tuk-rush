@@ -150,6 +150,53 @@ export function registerSounds(audio) {
     noise(k, { filter: 'bandpass', freq: 2600, to: 1500, dur: 0.45, gain: 0.12, attack: 0.02, q: 6 });
   });
 
+  audio.register('screech', (k) => {
+    noise(k, { filter: 'bandpass', freq: 3200, to: 2200, dur: 0.6, gain: 0.14, attack: 0.02, q: 8 });
+    tone(k, { type: 'sawtooth', freq: 900, to: 700, dur: 0.5, gain: 0.03, lowpass: 3000 });
+  });
+
+  audio.register('jump', (k) => {
+    noise(k, { filter: 'bandpass', freq: 400, to: 1800, dur: 0.5, gain: 0.25, attack: 0.02, q: 1 });
+    tone(k, { type: 'triangle', freq: 330, to: 880, dur: 0.35, gain: 0.1 });
+  });
+
+  audio.register('land', (k) => {
+    tone(k, { type: 'sine', freq: 120, to: 45, dur: 0.25, gain: 0.45, attack: 0.002 });
+    noise(k, { filter: 'lowpass', freq: 900, dur: 0.2, gain: 0.25, attack: 0.002 });
+  });
+
+  audio.register('spin', (k) => {
+    noise(k, { filter: 'bandpass', freq: 800, to: 3000, dur: 0.45, gain: 0.18, q: 2 });
+  });
+
+  // Police "you're in trouble" whoop: a fast rising sweep, twice.
+  audio.register('busted', (k) => {
+    for (const start of [0, 0.25]) tone(k, { type: 'sawtooth', freq: 500, to: 1400, start, dur: 0.22, gain: 0.08, lowpass: 2500 });
+  });
+
+  /** Siren: a wail sweeping up and down (a sawtooth whose pitch follows a slow LFO). */
+  audio.registerLoop('siren', ({ ctx, out }) => {
+    const osc = ctx.createOscillator();
+    osc.type = 'sawtooth';
+    osc.frequency.value = 950;
+    const lfo = ctx.createOscillator();
+    lfo.frequency.value = 0.55;
+    const depth = ctx.createGain();
+    depth.gain.value = 320;
+    lfo.connect(depth).connect(osc.frequency);
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 2200;
+    const level = ctx.createGain();
+    level.gain.value = 0;
+    osc.connect(lp).connect(level).connect(out);
+    osc.start();
+    lfo.start();
+    return {
+      set({ on }) { level.gain.setTargetAtTime(on ? 0.05 : 0, ctx.currentTime, 0.2); },
+    };
+  });
+
   audio.register('tick', (k) => {
     tone(k, { type: 'square', freq: 1000, dur: 0.05, gain: 0.05, lowpass: 3000 });
   });

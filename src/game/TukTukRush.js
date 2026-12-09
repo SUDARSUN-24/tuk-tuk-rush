@@ -14,6 +14,8 @@ import { Garage } from './garage.js';
 import { Obstacles } from './obstacles.js';
 import { Missions } from './missions.js';
 import { Pickups } from './pickups.js';
+import { Stunts } from './stunts.js';
+import { Police } from './police.js';
 import { random } from '../core/rng.js';
 import { DEBUG } from '../core/debug.js';
 
@@ -50,6 +52,8 @@ export class TukTukRush {
     this.delivery.obstacles = this.obstacles; // markers never land on an obstacle
     this.missions = new Missions(save);
     this.pickups = new Pickups(scene);
+    this.stunts = new Stunts(this.player);
+    this.police = new Police(scene);
     // Traffic asks this before placing a car (or moving into a lane): never onto a
     // delivery marker, a coin trail or a power-up.
     this.avoid = (lane, z) => this.delivery.avoidLane(lane, z, this.speed, this.relSpeed) || this.pickups.blocks(lane, z);
@@ -123,7 +127,7 @@ export class TukTukRush {
     };
     input.on('left', () => side(-1));
     input.on('right', () => side(1));
-    input.on('up', common);
+    input.on('up', () => { if (!common() && this.state === 'playing') this.stunts.spin(); });
     input.on('down', () => { if (!common() && this.state === 'playing') this.brake(); });
     input.on('tap', common);
     input.on('confirm', () => {
@@ -263,6 +267,16 @@ export class TukTukRush {
     this.hornCooldown = CONFIG.horn.cooldown;
     this.hud.hornUsed(CONFIG.horn.cooldown);
     if (this.state !== 'playing') return;
+    // Honking at a police car is a bad idea.
+    const ahead = this.traffic.nearestAhead(this.player.lane, CONFIG.horn.reach);
+    if (ahead && ahead.kind === 'police' && !this.police.active) {
+      this.police.start(this.player.lane);
+      this.chases++;
+      this.audio.play('busted');
+      const p = this.toScreen(ahead.x, 2.6, ahead.z);
+      this.ui.popup('You honked at the POLICE!', p.x, p.y, 'bad');
+      return;
+    }
     const car = this.traffic.honk(this.player.lane, this.relSpeed, this.avoid);
     if (car) {
       this.honks++;
@@ -283,6 +297,7 @@ export class TukTukRush {
     const from = this.player.steer(dir);
     if (from < 0) return;
     this.audio.play('swerve');
+    this.stunts.onSwerve(dir, this.elapsed);
     armNearMisses(from, this.player, this.traffic.cars, this.relSpeed);
   }
 
@@ -314,6 +329,11 @@ export class TukTukRush {
     this.brakeCooldown = 0;
     this.smashes = 0;
     this.flameTimer = 0;
+    this.twoWheels = 0; // stunt counts, for missions
+    this.jumps = 0;
+    this.spins = 0;
+    this.chases = 0;
+    this.escapes = 0;
   }
 
   get invulnerable() { return this.powers.boost > 0 || this.powers.grace > 0; }
@@ -385,7 +405,7 @@ export class TukTukRush {
     const b = Ds[Math.min(this.districtIndex + 1, Ds.length - 1)];
     const t = Number.isFinite(a.length) ? clamp01((this.distance - this.districtStart) / a.length) : 0;
     const pr = this.profile;
-    for (const k of ['gap', 'two', 'change', 'moto', 'bus', 'van']) pr[k] = a[k] + (b[k] - a[k]) * t;
+    for (const k of ['gap', 'two', 'change', 'moto', 'bus', 'van', 'ramp', 'police']) pr[k] = a[k] + (b[k] - a[k]) * t;
     return pr;
   }
 
@@ -415,6 +435,8 @@ export class TukTukRush {
     this.delivery.reset();
     this.obstacles.reset();
     this.pickups.reset();
+    this.stunts.reset();
+    this.police.reset();
     this.missions.startRun();
     this.speed = CONFIG.speed.start;
     this.traffic.prepopulate(this.trafficProfile(), this.avoid);
@@ -425,6 +447,8 @@ export class TukTukRush {
     this.dayTimeOverride = null;
     this.state = 'playing';
     this.hud.showHud();
+    this.hud.setStuntPrompt(null);
+    this.hud.setChase(null);
     this.hud.showDistrict(this.district, 0, CONFIG.districts.length, 'Sawasdee! Drive safe.');
     this.platform.gameplayStart();
   }
@@ -447,6 +471,11 @@ export class TukTukRush {
       coins: this.coins,
       district: this.districtIndex,
       honks: this.honks,
+      twoWheels: this.twoWheels,
+      jumps: this.jumps,
+      spins: this.spins,
+      smashes: this.smashes,
+      escapes: this.escapes,
       dogs: this.dogs,
       obstacles: this.obstaclesPassed,
     };
@@ -456,6 +485,11 @@ export class TukTukRush {
     this.state = 'over';
     this.player.object.visible = true; // in case it was blinking
     this.hud.setPowers(null);
+    this.hud.setStuntPrompt(null);
+    this.hud.setChase(null);
+    if (this.police.active) this.police.finish();
+    this.stunts.land();
+    this.player.leanTarget = 0;
     this.overReason = reason;
     this.platform.gameplayStop();
     if (reason === 'crash') {
@@ -511,6 +545,7 @@ export class TukTukRush {
     if (this.hornHeld && this.hornCooldown <= 0) this.honk(); // still holding: honk again
     const hornOn = (this.hornHeld || this.hornMinTime > 0) && this.state !== 'paused' && !this.platform.isAdRunning();
     this.audio.setLoop('horn', { on: hornOn });
+    this.audio.setLoop('siren', { on: this.police.active && this.state === 'playing' });
     // Close-call slow motion: the world runs slower for a moment, timed in REAL seconds
     // so the slow motion itself can't stretch. Camera shake keeps real time too.
     if (this.slowTimer > 0) {
@@ -549,7 +584,11 @@ export class TukTukRush {
       this.pickups.update(dt, this.time, this.state === 'over' ? this.speed : 0, this.speed, this.traffic, this.player, { spawning: false });
     }
     this.player.update(dt, this.time, sf);
-    this.rig.update(realDt, this.player.x, sf);
+    if (this.state !== 'playing') {
+      this.police.update(dt, this.player, this.traffic, this.obstacles);
+      if (this.stunts.airborne) { this.stunts.update(dt); this.stunts.take(); } // fall back to the road
+    }
+    this.rig.update(realDt, this.player.x, sf, this.player.air);
     this.updateAtmosphere(dt, sf);
   }
 
@@ -598,8 +637,14 @@ export class TukTukRush {
     if (this.distance - this.districtStart >= this.district.length) this.enterDistrict(this.districtIndex + 1);
     this.traffic.update(dt, this.relSpeed, this.trafficProfile(), true, this.avoid);
 
+    this.stunts.update(dt);
+    for (const ev of this.stunts.take()) if (this.onStuntEvent(ev)) return;
+
     const hit = checkTraffic(this.player, this.traffic.cars, this.nearMisses);
-    if (hit) {
+    if (hit && hit.kind === 'ramp' && Math.abs(this.player.x - hit.x) < 1.0 && !this.stunts.airborne) {
+      hit.passed = true; // straight up the ramp: launch instead of a crash
+      this.stunts.jump();
+    } else if (hit) {
       if (this.invulnerable) this.smashCar(hit);
       else if (this.useShield()) this.smashCar(hit);
       else if (!this.god) {
@@ -617,6 +662,16 @@ export class TukTukRush {
     for (const ev of this.obstacles.update(dt, this.speed, this.traffic, this.district, this.player, true)) {
       if (this.onObstacleEvent(ev)) return; // crashed
     }
+
+    const chase = this.police.update(dt, this.player, this.traffic, this.obstacles);
+    if (chase === 'busted') this.onBusted();
+    else if (chase === 'escaped') {
+      this.escapes++;
+      this.addCoins(CONFIG.police.escapeCoins);
+      this.audio.play('mission');
+      this.ui.popup(`Escaped the police! +${CONFIG.police.escapeCoins}`, this.gfx.width / 2, this.gfx.height * 0.35, 'big');
+    }
+    this.hud.setChase(this.police.active ? { timeLeft: this.police.timeLeft, meter: this.police.meter } : null);
 
     this.missionTimer -= dt;
     if (this.missionTimer <= 0) {
@@ -702,6 +757,10 @@ export class TukTukRush {
         this.obstaclesPassed++;
         return false;
       case 'hit':
+        if (o.kind === 'ramp') {
+          if (!this.stunts.airborne) this.stunts.jump();
+          return false;
+        }
         if (o.hard) {
           if (this.invulnerable || this.useShield()) {
             this.obstacles.launch(o, o.x >= this.player.x ? 1 : -1);
@@ -769,6 +828,80 @@ export class TukTukRush {
     // Blink while invulnerable after the nitro or an amulet save.
     this.player.object.visible = !(pw.grace > 0 && Math.floor(pw.grace * 12) % 2 === 0);
     this.hud.setPowers(pw);
+  }
+
+  /** Two-wheel tricks, jumps and spins. Returns true if the run ended. */
+  onStuntEvent(ev) {
+    const S = CONFIG.stunts;
+    const cx = this.gfx.width / 2;
+    switch (ev.type) {
+      case 'twoWheelUp': {
+        this.twoWheels++;
+        this.audio.play('screech');
+        this.rig.addShake(0.2);
+        this.ui.popup('TWO WHEELS!', cx, this.gfx.height * 0.42, 'combo');
+        this.hud.setStuntPrompt(`Swerve ${ev.side < 0 ? '←' : '→'} to land`);
+        break;
+      }
+      case 'twoWheelCoin':
+        this.addCoins(this.powers.double > 0 ? 2 : 1);
+        break;
+      case 'twoWheelLand': {
+        const bonus = ev.clean ? S.twoWheel.landBonus : 2;
+        this.addCoins(bonus);
+        this.audio.play('land');
+        this.rig.addShake(0.25);
+        this.ui.popup(ev.clean ? `Clean landing! +${bonus}` : `Landed +${bonus}`, cx, this.gfx.height * 0.42, 'big');
+        this.hud.setStuntPrompt(null);
+        break;
+      }
+      case 'tipover':
+        this.hud.setStuntPrompt(null);
+        if (this.invulnerable || this.useShield()) {
+          this.ui.popup('Phew! Back on three wheels', cx, this.gfx.height * 0.42, 'power');
+          break;
+        }
+        if (this.god) break;
+        this.player.kick(0.8);
+        this.gameOver('crash', 'Tipped over!');
+        return true;
+      case 'jump':
+        this.jumps++;
+        this.audio.play('jump');
+        this.rig.addShake(0.2);
+        this.ui.popup('AIRTIME!', cx, this.gfx.height * 0.3, 'power');
+        if (this.jumps <= 2 && this.save.get('spinsEver', 0) < 3) this.hud.setStuntPrompt('Swipe ↑ to spin!');
+        break;
+      case 'spinStart':
+        this.audio.play('spin');
+        break;
+      case 'spinDone': {
+        this.spins++;
+        this.save.set('spinsEver', (Number(this.save.get('spinsEver', 0)) || 0) + 1);
+        this.addCoins(S.jump.spinCoins);
+        this.ui.popup(`360! +${S.jump.spinCoins}`, cx, this.gfx.height * 0.36, 'combo');
+        break;
+      }
+      case 'landed':
+        this.audio.play('land');
+        this.rig.addShake(0.35);
+        this.hud.setStuntPrompt(null);
+        this.particles.burst(this.player.x, 0.2, 0.5, 12, { speed: 3, up: 1.5, life: 0.5, size: 0.25, grow: 0.5, color: '#cfc8b8' });
+        if (ev.sloppy) this.ui.popup('Sloppy landing', cx, this.gfx.height * 0.42, 'bad');
+        break;
+    }
+    return false;
+  }
+
+  onBusted() {
+    const PO = CONFIG.police;
+    const lost = Math.floor(this.coins * PO.bustedCoins);
+    this.coins -= lost;
+    this.timeLeft = Math.max(0.5, this.timeLeft - PO.bustedTime);
+    this.audio.play('fail');
+    this.rig.addShake(0.5);
+    this.buzz([40, 30, 40]);
+    this.ui.popup(`BUSTED! -${PO.bustedTime}s  -${lost} coins`, this.gfx.width / 2, this.gfx.height * 0.38, 'bad');
   }
 
   onMissionDone(m) {

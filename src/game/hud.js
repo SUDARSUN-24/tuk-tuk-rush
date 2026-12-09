@@ -112,10 +112,19 @@ export class Hud {
     for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
       this.hornBtn.addEventListener(type, (e) => { e.stopPropagation(); onHorn(false); });
     }
+    this.stuntPrompt = el('div', 'stunt-prompt');
+    this.stuntPrompt.hidden = true;
+    this.chaseChip = el('div', 'chase-chip');
+    this.chaseText = el('span', '', '');
+    this.chaseBar = el('div', 'chase-bar');
+    const chaseTrack = el('div', 'chase-track');
+    chaseTrack.append(this.chaseBar);
+    this.chaseChip.append(this.chaseText, chaseTrack);
+    this.chaseChip.hidden = true;
     this.toast = el('div', 'mission-toast');
     this.toast.hidden = true;
     this.toast.addEventListener('animationend', () => { this.toast.hidden = true; });
-    hud.append(row, this.powerRow, districtBar, this.order, this.banner, this.hornBtn, this.toast);
+    hud.append(row, this.powerRow, districtBar, this.order, this.banner, this.stuntPrompt, this.chaseChip, this.hornBtn, this.toast);
     ui.addScreen('hud', hud);
 
     // ---------- pause ----------
@@ -238,6 +247,23 @@ export class Hud {
         if (pct !== c.last) { c.last = pct; c.bar.style.width = `${pct}%`; }
       }
     }
+  }
+
+  setStuntPrompt(text) {
+    if (this.last.stunt === text) return;
+    this.last.stunt = text;
+    this.stuntPrompt.hidden = !text;
+    if (text) this.stuntPrompt.textContent = text;
+  }
+
+  /** Police chase: seconds left and the "busted" meter (0..1), or null to hide. */
+  setChase(c) {
+    if (!c) { if (!this.chaseChip.hidden) this.chaseChip.hidden = true; this.last.chase = null; return; }
+    this.chaseChip.hidden = false;
+    const t = `POLICE! ${Math.ceil(c.timeLeft)}s`;
+    if (this.last.chase !== t) { this.last.chase = t; this.chaseText.textContent = t; }
+    const pct = `${Math.round(c.meter * 50) * 2}%`;
+    if (this.last.chaseBar !== pct) { this.last.chaseBar = pct; this.chaseBar.style.width = pct; }
   }
 
   hornHeld(on) {

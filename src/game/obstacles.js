@@ -14,7 +14,30 @@ const KINDS = {
   cart: { width: 1.5, length: 1.6, hard: true },
   puddle: { width: 2.2, length: 3.4, hard: false },
   dog: { width: 0.9, length: 1.2, hard: false },
+  ramp: { width: 2.2, length: 2.6, hard: false }, // a launch ramp: drive over it to jump
 };
+
+/** Plywood launch ramp with yellow-black chevrons. */
+function buildRamp() {
+  const len = 2.6;
+  const rise = 1.0;
+  const angle = Math.atan2(rise, len);
+  const parts = [
+    blobShadow(2.4, 2.8),
+    tiltedBox(2.2, 0.1, Math.hypot(len, rise), 0, rise / 2, 0, angle, 0, 0, '#c8a46a'),
+    box(2.2, rise, 0.1, 0, rise / 2, -len / 2, '#a07f4c'), // back wall
+    box(0.08, rise, 0.08, -1.05, rise / 2, -len / 2 + 0.1, '#5a4630'),
+    box(0.08, rise, 0.08, 1.05, rise / 2, -len / 2 + 0.1, '#5a4630'),
+  ];
+  for (let k = 0; k < 3; k++) {
+    const t = (k + 0.5) / 3;
+    const z = len / 2 - len * t;
+    const y = 0.08 + rise * t;
+    parts.push(tiltedBox(0.6, 0.03, 0.16, -0.27, y, z, angle, 0.6, 0, '#ffcf2e', 0.9));
+    parts.push(tiltedBox(0.6, 0.03, 0.16, 0.27, y, z, angle, -0.6, 0, '#ffcf2e', 0.9));
+  }
+  return merge(parts);
+}
 
 /** Orange-and-white barrier between two cones, with a blinking-amber lamp. */
 function buildRoadworks() {
@@ -96,7 +119,7 @@ function buildDog() {
 
 export class Obstacles {
   constructor(scene) {
-    this.geos = { roadworks: buildRoadworks(), cart: buildCart(), puddle: buildPuddle(), dog: buildDog() };
+    this.geos = { roadworks: buildRoadworks(), cart: buildCart(), puddle: buildPuddle(), dog: buildDog(), ramp: buildRamp() };
     this.pool = new Pool(
       () => {
         const mesh = new THREE.Mesh(this.geos.roadworks, sharedMaterial);
@@ -222,7 +245,8 @@ export class Obstacles {
       }
       o.mesh.position.x = o.x;
       o.mesh.position.z = o.z;
-      if (spawning && !o.hit && !o.passed && !o.fleeing) {
+      // Flying over it: no contact (landing on it is checked once the tuk-tuk is low again).
+      if (spawning && !o.hit && !o.passed && !o.fleeing && player.air < (o.kind === 'ramp' ? 0.3 : 0.9)) {
         if (overlaps(player.x, 0, player.width, player.length, o.x, o.z, o.width, o.length)) {
           o.hit = true;
           ev.push({ type: 'hit', obstacle: o });

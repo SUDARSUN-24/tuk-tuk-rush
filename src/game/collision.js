@@ -20,6 +20,7 @@ export function overlaps(ax, az, aw, al, bx, bz, bw, bl) {
 
 /** Call right after the player leaves `fromLane`. */
 export function armNearMisses(fromLane, player, cars, relSpeed) {
+  if (player.air > 0) return;
   const playerFront = -player.length / 2;
   for (const car of cars) {
     if (car.lane !== fromLane || car.passed || car.armed) continue;
@@ -36,6 +37,7 @@ export function checkTraffic(player, cars, nearMisses) {
   nearMisses.length = 0;
   for (const car of cars) {
     if (car.passed || car.flying) continue;
+    if (player.air > car.height - 0.25) continue; // flying over it
     if (overlaps(player.x, 0, player.width, player.length, car.mesh.position.x, car.z, car.width, car.length)) {
       return car;
     }

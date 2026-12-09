@@ -137,6 +137,60 @@ function buildMoto(paint) {
   return merge(parts);
 }
 
+/**
+ * Car-carrier truck with its loading ramp down at the back: drive straight up it and you
+ * launch over the traffic ahead. Yellow-black chevrons and glowing arrows say "jump here".
+ */
+function buildRampTruck() {
+  const { width: w, length: l } = V.ramp;
+  const parts = [
+    blobShadow(w + 0.3, l + 0.4),
+    box(w * 0.9, 1.3, 1.8, 0, 1.05, -l / 2 + 0.9, '#f1f1ea'), // cab
+    box(w * 0.85, 0.45, 0.05, 0, 1.4, -l / 2 + 1.81, '#2f3a48'),
+    box(w, 0.25, l - 1.8, 0, 0.55, 0.9, '#3d4450'), // chassis
+    box(w, 0.12, l - 4.2, 0, 1.45, -0.3, '#8a8f98'), // upper deck
+    box(0.08, 0.5, l - 1.9, -w / 2 + 0.04, 1.2, 0.9, '#c8102e'), // side rails
+    box(0.08, 0.5, l - 1.9, w / 2 - 0.04, 1.2, 0.9, '#c8102e'),
+  ];
+  // The ramp: from the road at the very back up to the deck.
+  const rampLen = 2.6;
+  const rise = 1.4;
+  const angle = Math.atan2(rise, rampLen);
+  parts.push(tiltedBox(w * 0.9, 0.1, Math.hypot(rampLen, rise), 0, rise / 2 + 0.05, l / 2 - rampLen / 2, angle, 0, 0, '#3a3a3a'));
+  for (let k = 0; k < 4; k++) {
+    const t = (k + 0.5) / 4;
+    const z = l / 2 - rampLen * t;
+    const y = 0.12 + rise * t;
+    // chevrons pointing forward (up the ramp), glowing
+    parts.push(tiltedBox(0.55, 0.03, 0.14, -0.25, y, z, angle, 0.6, 0, '#ffcf2e', 0.9));
+    parts.push(tiltedBox(0.55, 0.03, 0.14, 0.25, y, z, angle, -0.6, 0, '#ffcf2e', 0.9));
+  }
+  for (const [x, z] of [[-1, -1], [1, -1], [-1, 0.2], [1, 0.2]]) {
+    parts.push(wheel(0.42, 0.3, x * (w / 2 - 0.1), 0.42, z * (l / 2 - 1.2)));
+  }
+  // tail lights on the ramp's edges
+  for (const s of [-1, 1]) parts.push(box(0.3, 0.14, 0.06, s * (w / 2 - 0.25), 0.3, l / 2 - 0.05, '#ff2424', 1.2));
+  return merge(parts);
+}
+
+/** Thai police car: white with a dark-blue stripe; the light bar is two child meshes that flash. */
+export function buildPolice() {
+  const { width: w, length: l, height: h } = V.car;
+  const parts = [
+    blobShadow(w + 0.3, l + 0.4),
+    box(w, 0.6, l, 0, 0.55, 0, '#f4f4f0'),
+    box(w * 1.01, 0.18, l * 0.98, 0, 0.6, 0, '#1b2a6b'),
+    box(w * 0.86, 0.5, l * 0.5, 0, 1.1, l * 0.06, '#2f3a48'),
+    box(w * 0.88, 0.08, l * 0.46, 0, h, l * 0.06, '#f4f4f0'),
+    box(0.9, 0.06, 0.3, 0, h + 0.07, l * 0.06, '#2a2d33'), // light-bar base
+  ];
+  rear(parts, w, l, 0.65);
+  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    parts.push(wheel(0.32, 0.24, x * (w / 2 - 0.08), 0.32, z * (l / 2 - 0.75)));
+  }
+  return merge(parts);
+}
+
 const smoothstep = (t) => t * t * (3 - 2 * t);
 
 export class Traffic {
@@ -146,7 +200,12 @@ export class Traffic {
       van: [...VAN_PAINTS.map(buildVan), buildSongthaew(), buildSongthaew()],
       bus: [buildBus()],
       moto: MOTO_PAINTS.map(buildMoto),
+      ramp: [buildRampTruck()],
+      police: [buildPolice()],
     };
+    const lightGeo = new THREE.BoxGeometry(0.4, 0.16, 0.26);
+    this.redMat = new THREE.MeshBasicMaterial({ color: '#ff2340' });
+    this.blueMat = new THREE.MeshBasicMaterial({ color: '#2f6bff' });
     // Blinkers: two small orange boxes per vehicle, only visible while signalling,
     // so they cost a draw call only while they flash.
     const blinkGeo = new THREE.BoxGeometry(0.2, 0.14, 0.06);
@@ -156,9 +215,14 @@ export class Traffic {
         const mesh = new THREE.Mesh(this.geos.car[0], sharedMaterial);
         const left = new THREE.Mesh(blinkGeo, blinkMat);
         const right = new THREE.Mesh(blinkGeo, blinkMat);
-        mesh.add(left, right);
+        // Police light bar (only shown on police cars).
+        const red = new THREE.Mesh(lightGeo, this.redMat);
+        const blue = new THREE.Mesh(lightGeo, this.blueMat);
+        red.position.set(-0.22, V.car.height + 0.18, V.car.length * 0.06);
+        blue.position.set(0.22, V.car.height + 0.18, V.car.length * 0.06);
+        mesh.add(left, right, red, blue);
         scene.add(mesh);
-        return { mesh, left, right, kind: 'car', lane: 0, z: 0, width: 0, length: 0, armed: false, scored: false, passed: false };
+        return { mesh, left, right, red, blue, kind: 'car', lane: 0, z: 0, width: 0, length: 0, armed: false, scored: false, passed: false };
       },
       (car) => { car.mesh.visible = false; },
       T.prewarm,
@@ -216,9 +280,12 @@ export class Traffic {
       if (avoid && avoid(lane, z)) continue;
       const r = random();
       let kind = 'car';
+      const ramp = profile.ramp || 0;
       if (r < profile.moto) kind = 'moto';
       else if (r < profile.moto + profile.bus) kind = 'bus';
       else if (r < profile.moto + profile.bus + profile.van) kind = 'van';
+      else if (r < profile.moto + profile.bus + profile.van + ramp) kind = 'ramp';
+      else if (r < profile.moto + profile.bus + profile.van + ramp + (profile.police || 0)) kind = 'police';
       this.spawnCar(lane, z + (random() * 2 - 1), kind, profile);
     }
   }
@@ -236,6 +303,9 @@ export class Traffic {
     car.z = z;
     car.width = dims.width;
     car.length = dims.length;
+    car.height = dims.height;
+    car.red.visible = kind === 'police';
+    car.blue.visible = kind === 'police';
     car.armed = false;
     car.scored = false;
     car.passed = false;
@@ -247,7 +317,7 @@ export class Traffic {
     car.honked = false;
     // Lane-change plan: decided once at spawn. Motorbikes weave more and up to twice.
     const chance = profile ? (kind === 'moto' ? Math.min(1, profile.change * 2) : profile.change) : 0;
-    car.changesLeft = random() < chance ? (kind === 'moto' ? 2 : 1) : 0;
+    car.changesLeft = kind === 'ramp' ? 0 : random() < chance ? (kind === 'moto' ? 2 : 1) : 0;
     car.planZ = car.changesLeft ? -115 + random() * 45 : null;
     const bx = dims.width / 2 - (kind === 'moto' ? 0.02 : 0.12);
     const by = kind === 'bus' ? 1.0 : kind === 'moto' ? 0.82 : 0.78;
@@ -325,6 +395,16 @@ export class Traffic {
     return false;
   }
 
+  /** The nearest vehicle ahead in `lane` within `reach` metres (or null). */
+  nearestAhead(lane, reach) {
+    let best = null;
+    for (const car of this.pool.active) {
+      if (car.flying || car.lane !== lane || car.z > 0 || car.z < -reach) continue;
+      if (!best || car.z > best.z) best = car;
+    }
+    return best;
+  }
+
   /**
    * Horn: the nearest vehicle ahead in the player's lane pulls over, if it can do so safely
    * (far enough ahead, room next to it). Returns that vehicle, or null if nobody could move.
@@ -332,7 +412,7 @@ export class Traffic {
   honk(playerLane, relSpeed, avoid) {
     let best = null;
     for (const car of this.pool.active) {
-      if (car.lane !== playerLane || car.state !== 'cruise' || car.z < -H.reach || car.z > 0) continue;
+      if (car.lane !== playerLane || car.state !== 'cruise' || car.flying || car.kind === 'police' || car.z < -H.reach || car.z > 0) continue;
       if (!this.farEnough(car, relSpeed, H.signal, this.timings(car).shift)) continue;
       if (!best || car.z > best.z) best = car;
     }
@@ -411,6 +491,11 @@ export class Traffic {
       }
       if (spawning) this.think(car, dt, relSpeed, avoid);
       car.mesh.position.set(car.x, 0, car.z);
+      if (car.kind === 'police') { // light bar flashes red / blue
+        const phase = this.blinkClock % 0.5 < 0.25;
+        car.red.visible = phase;
+        car.blue.visible = !phase;
+      }
       if (car.z - car.length / 2 > T.despawnZ) this.pool.release(car);
     }
     this.backZ += relSpeed * dt;

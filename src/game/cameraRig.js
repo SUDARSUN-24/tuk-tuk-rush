@@ -71,7 +71,7 @@ export class CameraRig {
     this.trauma = Math.min(1, this.trauma + amount);
   }
 
-  update(dt, playerX, speedFactor) {
+  update(dt, playerX, speedFactor, playerAir = 0) {
     const cam = this.camera;
     this.fovKick *= Math.exp(-5 * dt);
     if (this.fovKick < 0.05) this.fovKick = 0;
@@ -95,10 +95,12 @@ export class CameraRig {
     if (Math.abs(target - this.showBlend) < 0.001) this.showBlend = target;
 
     let px = this.x + sx;
-    let py = C.height * this.heightMul * this.scale + sy;
+    // Follow jumps up a little so the tuk-tuk stays in frame.
+    this.air = (this.air || 0) + (playerAir - (this.air || 0)) * (1 - Math.exp(-6 * dt));
+    let py = C.height * this.heightMul * this.scale + sy + this.air * 0.55;
     let pz = C.distance * this.scale;
     let lx = this.x * 0.6;
-    let ly = 0.6;
+    let ly = 0.6 + this.air * 0.7;
     let lz = -C.lookAhead;
     if (this.showBlend > 0) {
       // Orbit radius: far enough that the 2.6 m tuk-tuk fits the screen width.
