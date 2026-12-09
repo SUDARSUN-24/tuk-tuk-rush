@@ -159,10 +159,12 @@ export class Passengers {
     return { coins: Math.max(1, Math.round(baseCoins * mul)) + extra, notes, time };
   }
 
-  /** Read and clear this frame's events. */
+  /** This frame's events. Two arrays take turns, so no new array is made per frame. */
   take() {
-    const out = this.events.slice();
+    const out = this.events;
+    this.events = this.spare || [];
     this.events.length = 0;
+    this.spare = out;
     return out;
   }
 }

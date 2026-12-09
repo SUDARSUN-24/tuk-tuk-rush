@@ -177,8 +177,10 @@ export class Events {
 
     this.rain.update(dt, worldSpeed, this.weather);
     this.sky.update(dt, worldSpeed, this.lanterns);
-    const out = ev.slice();
-    ev.length = 0;
-    return out;
+    // Two arrays take turns (no allocation per frame).
+    this.events = this.spare || [];
+    this.events.length = 0;
+    this.spare = ev;
+    return ev;
   }
 }

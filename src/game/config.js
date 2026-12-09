@@ -12,6 +12,7 @@ export const CONFIG = {
     sidewalkWidth: 2.4,
     recycleZ: 24, // a segment whose near edge passes this z (behind the camera) jumps to the front
     crossingChance: 0.18, // share of segments with a zebra crossing
+    lodZ: -80, // segments further than this use the low-detail buildings (details are a few pixels there)
   },
 
   world: {

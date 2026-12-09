@@ -111,7 +111,12 @@ function buildStreetGeometry(withCrossing) {
 /** x for something sticking `out` metres from the facade toward the road. */
 const facadeX = (side, out) => side * (FRONT - out);
 
-function shophouse(parts, rand, side, z0, w) {
+/**
+ * far = true builds the distant version (level of detail): the same random calls, so the
+ * same houses, but small details go into a throwaway array instead of the mesh.
+ */
+function shophouse(parts, rand, side, z0, w, far = false) {
+  const d = far ? [] : parts; // details
   const floors = 2 + Math.floor(rand() * 4); // 2-5
   const groundH = 3.4;
   const floorH = 3.0;
@@ -124,30 +129,30 @@ function shophouse(parts, rand, side, z0, w) {
 
   parts.push(box(depth, h, ww, side * (FRONT + depth / 2), h / 2, cz, color));
   parts.push(box(0.12, 0.35, ww, fx(0.06), h - 0.17, cz, '#efe9da')); // cornice
-  parts.push(box(0.1, h, 0.2, fx(0.04), h / 2, z0 + 0.17, '#efe9da')); // pilaster between houses
+  d.push(box(0.1, h, 0.2, fx(0.04), h / 2, z0 + 0.17, '#efe9da')); // pilaster between houses
 
   // Ground floor: either a roller shutter or an open shop with a warm light inside.
   if (rand() < 0.3) {
     parts.push(box(0.06, 2.7, ww - 0.6, fx(0.03), 1.35, cz, '#a3a8ad'));
-    for (let k = 0; k < 4; k++) parts.push(box(0.08, 0.05, ww - 0.6, fx(0.05), 0.5 + k * 0.6, cz, '#848a90'));
+    for (let k = 0; k < 4; k++) d.push(box(0.08, 0.05, ww - 0.6, fx(0.05), 0.5 + k * 0.6, cz, '#848a90'));
   } else {
     parts.push(box(0.06, 2.7, ww - 0.6, fx(-0.02), 1.35, cz, '#2e2622'));
     parts.push(box(0.1, 0.1, ww - 0.9, fx(0.05), 2.55, cz, '#fff0c8', 1.3)); // strip light
-    parts.push(box(0.7, 0.8, ww * 0.55, fx(0.45), 0.4, cz, '#b07a46')); // display table
+    d.push(box(0.7, 0.8, ww * 0.55, fx(0.45), 0.4, cz, '#b07a46')); // display table
     for (let k = 0; k < 3; k++) {
-      parts.push(box(0.35, 0.3, 0.45, fx(0.35 + rand() * 0.2), 0.95, cz - ww * 0.2 + k * ww * 0.2, pick(rand, NEON)));
+      d.push(box(0.35, 0.3, 0.45, fx(0.35 + rand() * 0.2), 0.95, cz - ww * 0.2 + k * ww * 0.2, pick(rand, NEON)));
     }
   }
   // Shop sign band with "lettering", lit at night.
   const signColor = pick(rand, NEON);
   parts.push(box(0.12, 0.62, ww - 0.3, fx(0.08), 3.05, cz, signColor, 0.75));
   for (let k = 0, n = 2 + Math.floor(rand() * 3); k < n; k++) {
-    parts.push(box(0.03, 0.26, ((ww - 1) / n) * 0.7, fx(0.15), 3.05, cz - (ww - 1) / 2 + ((k + 0.5) * (ww - 1)) / n, '#fffaf0', 0.9));
+    d.push(box(0.03, 0.26, ((ww - 1) / n) * 0.7, fx(0.15), 3.05, cz - (ww - 1) / 2 + ((k + 0.5) * (ww - 1)) / n, '#fffaf0', 0.9));
   }
   // Awning sloping down toward the road, with a pale valance.
   const awning = pick(rand, AWNINGS);
   parts.push(tiltedBox(1.4, 0.08, ww - 0.3, fx(0.7), 2.62, cz, 0, 0, side * 0.26, awning));
-  parts.push(box(0.04, 0.2, ww - 0.3, fx(1.38), 2.34, cz, '#f7f3ea'));
+  d.push(box(0.04, 0.2, ww - 0.3, fx(1.38), 2.34, cz, '#f7f3ea'));
 
   // Upper floors: windows (some lit), balconies, AC units.
   for (let f = 1; f < floors; f++) {
@@ -158,17 +163,17 @@ function shophouse(parts, rand, side, z0, w) {
       const z = z0 + 0.07 + step * (k + 0.5);
       const lit = rand() < 0.45;
       parts.push(box(0.08, 1.45, step * 0.55, fx(0.02), y0 + 1.55, z, lit ? '#ffdc9a' : '#8fb8cc', lit ? 0.85 : 0));
-      parts.push(box(0.2, 0.08, step * 0.68, fx(0.08), y0 + 0.78, z, '#efe9da'));
+      d.push(box(0.2, 0.08, step * 0.68, fx(0.08), y0 + 0.78, z, '#efe9da'));
     }
     if (rand() < 0.35) {
-      parts.push(box(0.9, 0.12, ww - 0.4, fx(0.45), y0 + 0.06, cz, '#d4cec0'));
-      parts.push(box(0.05, 0.75, ww - 0.4, fx(0.88), y0 + 0.5, cz, '#5f6c75'));
-      parts.push(box(0.08, 0.06, ww - 0.4, fx(0.9), y0 + 0.9, cz, '#46525a'));
-      if (rand() < 0.5) parts.push(ball(0.35, fx(0.6), y0 + 0.5, cz - ww * 0.3, '#3f8f4f')); // potted plant
+      d.push(box(0.9, 0.12, ww - 0.4, fx(0.45), y0 + 0.06, cz, '#d4cec0'));
+      d.push(box(0.05, 0.75, ww - 0.4, fx(0.88), y0 + 0.5, cz, '#5f6c75'));
+      d.push(box(0.08, 0.06, ww - 0.4, fx(0.9), y0 + 0.9, cz, '#46525a'));
+      if (rand() < 0.5) d.push(ball(0.35, fx(0.6), y0 + 0.5, cz - ww * 0.3, '#3f8f4f')); // potted plant
     }
     if (rand() < 0.55) {
       const z = z0 + 0.6 + rand() * (ww - 1.2);
-      parts.push(box(0.42, 0.5, 0.75, fx(0.23), y0 + 0.55 + rand() * 1.6, z, '#ecebe6'));
+      d.push(box(0.42, 0.5, 0.75, fx(0.23), y0 + 0.55 + rand() * 1.6, z, '#ecebe6'));
     }
   }
 
@@ -181,7 +186,7 @@ function shophouse(parts, rand, side, z0, w) {
     const c = pick(rand, NEON);
     parts.push(box(0.95, sh, 0.22, fx(0.55), sy, sz, c, 1));
     for (let k = 0, n = Math.floor(sh / 0.6); k < n; k++) {
-      parts.push(box(0.55, 0.36, 0.03, fx(0.55), sy - sh / 2 + 0.4 + k * 0.6, sz + 0.12, '#fffaf0', 1.2));
+      d.push(box(0.55, 0.36, 0.03, fx(0.55), sy - sh / 2 + 0.4 + k * 0.6, sz + 0.12, '#fffaf0', 1.2));
     }
   }
 
@@ -189,10 +194,10 @@ function shophouse(parts, rand, side, z0, w) {
   if (rand() < 0.65) {
     const tx = side * (FRONT + 2 + rand() * 4);
     const tz = cz + (rand() - 0.5) * (ww - 2);
-    parts.push(box(1.0, 0.6, 1.0, tx, h + 0.3, tz, '#6d6d6d'));
-    parts.push(cylinder(0.55, 0.55, 1.2, tx, h + 1.2, tz, rand() < 0.5 ? '#2f74c0' : '#d8d8d8', 8));
+    d.push(box(1.0, 0.6, 1.0, tx, h + 0.3, tz, '#6d6d6d'));
+    d.push(cylinder(0.55, 0.55, 1.2, tx, h + 1.2, tz, rand() < 0.5 ? '#2f74c0' : '#d8d8d8', 8));
   }
-  if (rand() < 0.3) parts.push(box(0.06, 2.2, 0.06, side * (FRONT + 1.5), h + 1.1, z0 + 1, '#4a4a4a'));
+  if (rand() < 0.3) d.push(box(0.06, 2.2, 0.06, side * (FRONT + 1.5), h + 1.1, z0 + 1, '#4a4a4a'));
 }
 
 /** A small Thai temple set back behind a white wall, with tiered roofs and a gold chedi. */
@@ -277,7 +282,7 @@ function scooter(parts, rand, side, z) {
   for (const dz of [-0.5, 0.5]) parts.push(box(0.12, 0.45, 0.45, x, 0.3, z + dz, '#1f1f22'));
 }
 
-function buildBlockGeometry(seed, withTemple) {
+function buildBlockGeometry(seed, withTemple, far = false) {
   const rand = seededRandom(seed);
   const parts = [];
   for (const side of [-1, 1]) {
@@ -295,7 +300,7 @@ function buildBlockGeometry(seed, withTemple) {
       }
       let w = 4 + Math.floor(rand() * 3) * 1.5;
       if (L / 2 - z - w < 3) w = L / 2 - z; // absorb a thin leftover sliver into this building
-      shophouse(parts, rand, side, z, w);
+      shophouse(parts, rand, side, z, w, far);
       z += w;
     }
     // Sidewalk life, kept clear of the poles
@@ -303,9 +308,10 @@ function buildBlockGeometry(seed, withTemple) {
     while (pz < L / 2 - 1) {
       if (POLE_Z.every((p) => Math.abs(pz - p) > 1.6)) {
         const r = rand();
-        if (r < 0.28) foodCart(parts, rand, side, pz);
+        const d = far ? [] : parts; // far away: no small sidewalk props (trees stay)
+        if (r < 0.28) foodCart(d, rand, side, pz);
         else if (r < 0.48) tree(parts, side * (FRONT - 0.8), pz, 0.85 + rand() * 0.3);
-        else if (r < 0.64) scooter(parts, rand, side, pz);
+        else if (r < 0.64) scooter(d, rand, side, pz);
       }
       pz += 2.8 + rand() * 3;
     }
@@ -317,6 +323,9 @@ export class Road {
   constructor(scene) {
     this.streets = [buildStreetGeometry(false), buildStreetGeometry(true)];
     this.variants = Array.from({ length: BUILDING_VARIANTS }, (_, i) => buildBlockGeometry(1234 + i * 77, TEMPLE_VARIANTS.has(i)));
+    // Level of detail: the same blocks without small details, for segments far down the
+    // street where fog hides them anyway. Roughly halves the triangles out there.
+    this.variantsFar = Array.from({ length: BUILDING_VARIANTS }, (_, i) => buildBlockGeometry(1234 + i * 77, TEMPLE_VARIANTS.has(i), true));
     this.segments = [];
     this.rand = seededRandom(99);
 
@@ -327,6 +336,7 @@ export class Road {
       group.add(street, buildings);
       group.userData.street = street;
       group.userData.buildings = buildings;
+      group.userData.variant = i % BUILDING_VARIANTS;
       scene.add(group);
       this.segments.push(group);
     }
@@ -354,8 +364,14 @@ export class Road {
     let v = Math.floor(this.rand() * BUILDING_VARIANTS);
     if (TEMPLE_VARIANTS.has(v) && this.lastTemple) v = (v + 1) % BUILDING_VARIANTS;
     this.lastTemple = TEMPLE_VARIANTS.has(v);
-    seg.userData.buildings.geometry = this.variants[v];
+    seg.userData.variant = v;
+    seg.userData.buildings.geometry = this.lodGeometry(seg);
     seg.userData.street.geometry = this.streets[this.rand() < road.crossingChance ? 1 : 0];
+  }
+
+  lodGeometry(seg) {
+    const far = seg.position.z < road.lodZ;
+    return (far ? this.variantsFar : this.variants)[seg.userData.variant];
   }
 
   update(dt, speed) {
@@ -367,6 +383,8 @@ export class Road {
         seg.position.z -= loopLength;
         this.shuffle(seg);
       }
+      const geo = this.lodGeometry(seg);
+      if (seg.userData.buildings.geometry !== geo) seg.userData.buildings.geometry = geo;
     }
   }
 }
