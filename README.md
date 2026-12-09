@@ -56,7 +56,7 @@ separate chunk that only downloads once a model file is configured.
 | Play again | Button, Space / Enter | Button |
 | Pause / resume | P or Esc, pause button | Pause button (auto-pauses when the tab is hidden) |
 | Mute | M, speaker button | Speaker button |
-| Horn | H | HONK button (bottom right) |
+| Horn | hold H (repeats every 1.6 s while held) | hold the HONK button |
 | Garage | G, Garage button (start and results screens) | Garage button |
 | In the garage | ← → browse, Enter buy / drive, Esc or G back | Arrows or swipe, buttons |
 

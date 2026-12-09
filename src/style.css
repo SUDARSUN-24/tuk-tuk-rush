@@ -451,3 +451,4 @@ html, body {
 /* Short screens: hide the missions panel on the start screen behind nothing important. */
 @media (min-aspect-ratio: 1/1) { .missions { right: auto; width: min(400px, 38vw); } }
 @media (max-height: 480px) { .missions { display: none; } }
+.horn-btn.held { transform: translateY(3px) scale(0.93); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35), 0 0 0 6px rgba(255, 207, 46, 0.35); }

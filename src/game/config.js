@@ -243,6 +243,7 @@ export const CONFIG = {
   score: { coinValue: 10 }, // score = metres + coins x 10
 
   audio: {
+    horn: 0.1, // held-horn loop volume
     engine: 0.22, // engine loop volume at full speed (master volume is 0.6, in core/audio.js)
   },
 

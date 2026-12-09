@@ -35,6 +35,10 @@ export function createInput(target = window, { swipeThreshold = 28, tapMaxMove =
     if (action) emit(action, { source: 'key', code: e.code });
     emit('key', { code: e.code });
   });
+  // Key releases, for things you hold (a horn, a boost). 'keyup' also fires for every key
+  // when the window loses focus, because the real keyup would then never arrive.
+  target.addEventListener('keyup', (e) => emit('keyup', { code: e.code }));
+  window.addEventListener('blur', () => emit('keyup', { code: '*' }));
 
   // ---------- touch / mouse (pointer events cover both) ----------
   let pointerId = null;

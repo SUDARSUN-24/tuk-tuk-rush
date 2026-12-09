@@ -60,6 +60,8 @@ export class TukTukRush {
     this.nearMisses = []; // reused every frame, no allocations
     this.profile = {}; // current traffic numbers, blended between districts (reused object)
     this.hornCooldown = 0;
+    this.hornHeld = false;
+    this.hornMinTime = 0;
     this.time = 0;
     this.speed = CONFIG.speed.attract;
     this.state = 'start';
@@ -70,7 +72,7 @@ export class TukTukRush {
       onPause: () => this.pause(),
       onPlayAgain: () => this.playAgain(),
       onGarage: () => this.openGarage(),
-      onHorn: () => this.honk(),
+      onHorn: (down) => (down ? this.hornDown() : this.hornUp()),
     });
     this.garage = new Garage(ui, save, {
       onPreview: (id) => this.player.setSkin(id),
@@ -124,10 +126,11 @@ export class TukTukRush {
       if (this.state === 'garage') this.garage.primary();
       else if (!common() && this.state === 'over') this.playAgain();
     });
+    input.on('keyup', ({ code }) => { if (code === 'KeyH' || code === '*') this.hornUp(); });
     input.on('key', ({ code }) => {
       if (this.platform.isAdRunning()) return;
       if (code === 'KeyM') this.toggleMute();
-      else if (code === 'KeyH') this.honk();
+      else if (code === 'KeyH') this.hornDown();
       else if (this.state === 'garage' && (code === 'Escape' || code === 'Backspace' || code === 'KeyG')) this.closeGarage();
       else if (code === 'KeyG' && (this.state === 'start' || this.state === 'over')) this.openGarage();
       else if (code === 'KeyP' || code === 'Escape') {
@@ -230,13 +233,29 @@ export class TukTukRush {
   }
 
   /**
-   * Horn (H or the horn button). Always beeps; mid-run, the nearest vehicle ahead in your
-   * lane pulls over if it safely can (see Traffic.honk). Short cooldown so it can't be spammed.
+   * Horn, held (H or the HONK button). The sound lasts as long as you hold it. The effect
+   * (the nearest vehicle ahead in your lane pulls over if it safely can, see Traffic.honk;
+   * dogs wake up) fires on press, then again every cooldown while you keep holding, so
+   * leaning on the horn can't clear the whole road at once.
    */
+  hornDown() {
+    if (this.hornHeld || this.platform.isAdRunning()) return;
+    this.hornHeld = true;
+    this.hornMinTime = 0.14; // even a quick tap sounds like a horn, not a click
+    this.hud.hornHeld(true);
+    this.honk();
+  }
+
+  hornUp() {
+    if (!this.hornHeld) return;
+    this.hornHeld = false;
+    this.hud.hornHeld(false);
+  }
+
+  /** Called on press and while held; does something only when the cooldown is over. */
   honk() {
     if (this.platform.isAdRunning() || this.hornCooldown > 0 || this.state === 'paused') return;
     this.hornCooldown = CONFIG.horn.cooldown;
-    this.audio.play('horn');
     this.hud.hornUsed(CONFIG.horn.cooldown);
     if (this.state !== 'playing') return;
     const car = this.traffic.honk(this.player.lane, this.relSpeed, this.avoid);
@@ -412,6 +431,10 @@ export class TukTukRush {
   // ---------------------------------------------------------------- frame
   update(realDt) {
     if (this.hornCooldown > 0) this.hornCooldown = Math.max(0, this.hornCooldown - realDt);
+    if (this.hornMinTime > 0) this.hornMinTime -= realDt;
+    if (this.hornHeld && this.hornCooldown <= 0) this.honk(); // still holding: honk again
+    const hornOn = (this.hornHeld || this.hornMinTime > 0) && this.state !== 'paused' && !this.platform.isAdRunning();
+    this.audio.setLoop('horn', { on: hornOn });
     // Close-call slow motion: the world runs slower for a moment, timed in REAL seconds
     // so the slow motion itself can't stretch. Camera shake keeps real time too.
     if (this.slowTimer > 0) {

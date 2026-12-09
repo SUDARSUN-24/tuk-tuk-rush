@@ -91,7 +91,16 @@ export class Hud {
     this.hornBtn.type = 'button';
     this.hornBtn.setAttribute('aria-label', 'Horn (H)');
     this.hornBtn.textContent = 'HONK';
-    this.hornBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onHorn(); });
+    // Hold to honk: press starts the horn, release (or the finger sliding off) stops it.
+    this.hornBtn.addEventListener('pointerdown', (e) => {
+      e.stopPropagation();
+      e.preventDefault();
+      this.hornBtn.setPointerCapture?.(e.pointerId);
+      onHorn(true);
+    });
+    for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+      this.hornBtn.addEventListener(type, (e) => { e.stopPropagation(); onHorn(false); });
+    }
     this.toast = el('div', 'mission-toast');
     this.toast.hidden = true;
     this.toast.addEventListener('animationend', () => { this.toast.hidden = true; });
@@ -204,6 +213,10 @@ export class Hud {
     this.toast.style.animation = 'none';
     void this.toast.offsetWidth;
     this.toast.style.animation = '';
+  }
+
+  hornHeld(on) {
+    this.hornBtn.classList.toggle('held', on);
   }
 
   /** Grey the horn button out and refill it over the cooldown. */

@@ -45,12 +45,52 @@ export function registerSounds(audio) {
     tone(k, { type: 'square', freq: 2400, to: 900, start: 0.1, dur: 0.1, gain: 0.04, lowpass: 4000 });
   });
 
-  // Tuk-tuk horn: two short nasal "meep meep" blasts, two square waves a third apart.
-  audio.register('horn', (k) => {
-    for (const start of [0, 0.17]) {
-      tone(k, { type: 'square', freq: 466, dur: 0.13, gain: 0.11, attack: 0.008, lowpass: 2400, start });
-      tone(k, { type: 'square', freq: 587, dur: 0.13, gain: 0.08, attack: 0.008, lowpass: 2400, start });
-    }
+  /**
+   * Tuk-tuk horn, held: sounds for as long as H or the HONK button is held.
+   * Two square waves a third apart give the nasal two-tone; a fast amplitude flutter
+   * (~34 Hz) gives the buzzy "prrrrrp" rasp of a cheap electric horn. A slow pitch wobble
+   * keeps a long honk from sounding like a test tone.
+   */
+  audio.registerLoop('horn', ({ ctx, out }) => {
+    const a = ctx.createOscillator();
+    const b = ctx.createOscillator();
+    a.type = 'square';
+    b.type = 'square';
+    a.frequency.value = 466;
+    b.frequency.value = 587;
+    const mixB = ctx.createGain();
+    mixB.gain.value = 0.75;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 2600;
+    lp.Q.value = 3; // a little resonance: the tinny horn-cone sound
+    const flutter = ctx.createGain();
+    flutter.gain.value = 0.65;
+    const flutterLfo = ctx.createOscillator();
+    flutterLfo.type = 'square';
+    flutterLfo.frequency.value = 34;
+    const flutterDepth = ctx.createGain();
+    flutterDepth.gain.value = 0.35;
+    flutterLfo.connect(flutterDepth).connect(flutter.gain);
+    const wobble = ctx.createOscillator();
+    wobble.frequency.value = 5;
+    const wobbleDepth = ctx.createGain();
+    wobbleDepth.gain.value = 6; // +-6 Hz
+    wobble.connect(wobbleDepth);
+    wobbleDepth.connect(a.frequency);
+    wobbleDepth.connect(b.frequency);
+    const level = ctx.createGain();
+    level.gain.value = 0;
+    a.connect(lp);
+    b.connect(mixB).connect(lp);
+    lp.connect(flutter).connect(level).connect(out);
+    for (const n of [a, b, flutterLfo, wobble]) n.start();
+    return {
+      set({ on }) {
+        // Fast attack, quick release: a tap is a short "meep", a hold is a long "prrrrp".
+        level.gain.setTargetAtTime(on ? CONFIG.audio.horn : 0, ctx.currentTime, on ? 0.008 : 0.025);
+      },
+    };
   });
 
   // New district: a Thai gong (khong). A low sine with the gong's inharmonic overtones
