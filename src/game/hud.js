@@ -161,7 +161,7 @@ export class Hud {
     return !first;
   }
 
-  showOver({ reason, score, best, isNewBest, distance, deliveries, nearMisses, coins, totalCoins }) {
+  showOver({ reason, score, best, isNewBest, distance, deliveries, nearMisses, bestCombo, coins, totalCoins }) {
     this.overReason.textContent = reason === 'crash' ? 'Crashed!' : 'Out of time!';
     this.overScore.textContent = String(score);
     this.newBest.hidden = !isNewBest;
@@ -171,6 +171,7 @@ export class Hud {
       ['Distance', `${Math.floor(distance)} m`],
       ['Deliveries', deliveries],
       ['Close calls', nearMisses],
+      ['Best combo', bestCombo > 1 ? `x${bestCombo}` : '-'],
       ['Coins this run', coins],
       ['Total coins', totalCoins],
     ];

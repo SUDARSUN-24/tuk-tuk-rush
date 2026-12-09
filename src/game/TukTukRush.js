@@ -154,6 +154,7 @@ export class TukTukRush {
     this.coins = 0;
     this.nearMissCount = 0;
     this.combo = 0;
+    this.bestCombo = 0;
     this.lastNearMissAt = -99;
     this.deliveries = 0;
     this.timeLeft = CONFIG.run.startTime;
@@ -219,6 +220,7 @@ export class TukTukRush {
       distance: this.distance,
       deliveries: this.deliveries,
       nearMisses: this.nearMissCount,
+      bestCombo: this.bestCombo,
       coins: this.coins,
       totalCoins,
     };
@@ -371,6 +373,7 @@ export class TukTukRush {
     // Chained close calls build a combo that multiplies the coins.
     this.combo = this.elapsed - this.lastNearMissAt < N.comboWindow ? Math.min(N.maxCombo, this.combo + 1) : 1;
     this.lastNearMissAt = this.elapsed;
+    this.bestCombo = Math.max(this.bestCombo, this.combo);
     const coins = N.coins * this.combo;
     this.addCoins(coins);
     this.rig.addShake(N.shake);
