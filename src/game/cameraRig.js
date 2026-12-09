@@ -30,6 +30,12 @@ export class CameraRig {
     this.orbit = 2.2; // orbit angle: starts behind-left, then swings round to the side and front
   }
 
+  /** Crash cam: swing out to a low side angle looking at the crash (side = -1 / 1). */
+  setCrashCam(on, side = 1) {
+    this.crash = on;
+    if (on) this.crashSide = side;
+  }
+
   setShowcase(on) {
     if (on && !this.showcase) this.orbit = 2.2;
     this.showcase = on;
@@ -125,6 +131,19 @@ export class CameraRig {
     if (this.wobbleAmt > 0.01) {
       px += Math.sin(this.clock * 1.7) * 0.6 * this.wobbleAmt;
       lx += Math.sin(this.clock * 1.3 + 1) * 0.9 * this.wobbleAmt;
+    }
+    // Crash cam blend (eased like the garage orbit).
+    const CC = CONFIG.crashCam;
+    this.crashBlend = (this.crashBlend || 0) + ((this.crash ? 1 : 0) - (this.crashBlend || 0)) * (1 - Math.exp(-CC.blend * dt));
+    if (this.crashBlend > 0.001) {
+      const b = this.crashBlend * this.crashBlend * (3 - 2 * this.crashBlend);
+      const lerp = (a, c) => a + (c - a) * b;
+      px = lerp(px, playerX + this.crashSide * CC.side);
+      py = lerp(py, CC.height);
+      pz = lerp(pz, CC.back);
+      lx = lerp(lx, playerX);
+      ly = lerp(ly, 0.9);
+      lz = lerp(lz, -2);
     }
     cam.position.set(px, py, pz);
     cam.lookAt(lx, ly, lz);

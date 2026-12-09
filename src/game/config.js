@@ -434,6 +434,9 @@ export const CONFIG = {
     volume: 0.55, // relative to sound effects
   },
 
+  /** Crash cam: slow motion from a low side angle, then the results. */
+  crashCam: { slowScale: 0.25, slowSeconds: 1.0, side: 4.4, height: 1.7, back: 2.4, blend: 5 },
+
   garage: {
     orbitSpeed: 0.35, // radians per second around the tuk-tuk
     orbitHeight: 2.6,

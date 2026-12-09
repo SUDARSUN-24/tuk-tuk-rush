@@ -25,7 +25,7 @@ function iconButton(label, onClick) {
 }
 
 export class Hud {
-  constructor(ui, { onMuteToggle, onPause, onPlayAgain, onGarage, onHorn, onHaggle, onRadio, onDaily, onLeaderboard }) {
+  constructor(ui, { onMuteToggle, onPause, onPlayAgain, onGarage, onHorn, onHaggle, onRadio, onDaily, onLeaderboard, onShare }) {
     this.ui = ui;
     this.last = {};
 
@@ -56,7 +56,9 @@ export class Hud {
       return b;
     };
     this.dailyBtn = actionBtn('Daily challenge', onDaily, 'daily-btn');
-    actions.append(this.dailyBtn, actionBtn('Leaderboard', onLeaderboard));
+    this.installBtn = actionBtn('Install app', () => this.installFn && this.installFn());
+    this.installBtn.hidden = true;
+    actions.append(this.dailyBtn, actionBtn('Leaderboard', onLeaderboard), this.installBtn);
     this.missionList = el('div', 'missions');
     start.append(title, el('div', 'tap-to-start text-shadow', 'Tap to start'), hint, this.startBest, actions, startGarage.b, this.missionList);
     this.onLeaderboard = onLeaderboard;
@@ -200,7 +202,14 @@ export class Hud {
       this.onlineLine,
       this.overNameSlot,
       this.playAgainBtn,
-      (() => { const row = el('div', 'over-row'); row.append(overGarage.b, this.overLbBtn); return row; })(),
+      (() => {
+        const row = el('div', 'over-row');
+        const share = el('button', 'btn btn-secondary', 'Share');
+        share.type = 'button';
+        share.addEventListener('click', (e) => { e.stopPropagation(); onShare(); });
+        row.append(overGarage.b, this.overLbBtn, share);
+        return row;
+      })(),
       el('div', 'key-hint', 'Space / Enter: play again  ·  G: garage  ·  L: leaderboard'),
     );
     ui.addScreen('over', over);
@@ -219,6 +228,12 @@ export class Hud {
     this.radioBtn.innerHTML = ICONS.radio;
     corner.append(this.pauseBtn, this.radioBtn, this.muteBtn);
     ui.root.appendChild(corner);
+  }
+
+  /** Show the Install button (fn) or hide it (null). */
+  offerInstall(fn) {
+    this.installFn = fn;
+    this.installBtn.hidden = !fn;
   }
 
   attachNameBox(box) {

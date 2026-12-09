@@ -70,3 +70,22 @@ loop.setUpdate((dt) => {
 loop.start();
 
 if (DEBUG) window.__game = game; // poke at state from the console while testing
+
+// Installable app + offline play (production builds only; the dev server must stay live).
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register(`./sw.js?v=${__BUILD__}`).catch(() => {
+      // No offline support (private mode, old browser): the game still works online.
+    });
+  });
+}
+
+// Chrome / Android: offer our own "Install" button instead of waiting for the browser.
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  game.hud.offerInstall(async () => {
+    e.prompt();
+    await e.userChoice.catch(() => null);
+    game.hud.offerInstall(null);
+  });
+});

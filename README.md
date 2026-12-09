@@ -4,9 +4,12 @@ A low-poly 3D endless driver set in Bangkok, built for the web (CrazyGames targe
 **Phase 2** (see `PHASE2.md`): a low-poly Bangkok street built entirely in code, a run that drives from
 afternoon through sunset into night, generated sound, and game feel (close-call combos, slow motion,
 speed lines, particles). Phase 1 was the gray-box prototype that proved the driving.
-**Phase 3 (started):** a garage where coins buy new tuk-tuks; five Bangkok districts as levels;
-traffic that changes lanes (with blinkers), motorbike taxis, songthaews and city buses; a horn;
-street obstacle zones; missions.
+**Phase 3** (see `PHASE3.md`): garage (tuk-tuks, horns, style, upgrades), five Bangkok districts,
+lane-changing traffic AI, a held horn, obstacle zones, missions, power-ups (Krating Daeng nitro,
+amulet, magnet, x2), stunts (two wheels, ramp jumps, air spins), police chases, passengers with
+personalities and haggling, festivals (Songkran, Loy Krathong), an elephant crossing, monsoon
+storms, a generated Thai-style radio, an online leaderboard, a daily challenge, ghost races,
+a crash cam with a shareable score card, and an installable offline app.
 
 Built with [Three.js](https://threejs.org) and [Vite](https://vite.dev), plain JavaScript. All game code and art are original.
 
@@ -29,6 +32,11 @@ console and lets you press **R** mid-run to test the rewarded-ad flow (+10 s).
 ## Play online
 
 **https://tuk-tuk-rush.pages.dev** (Cloudflare Pages). Works on phones (swipe), tablets and desktop (arrow keys).
+
+Leaderboard backend: `functions/` (Cloudflare Pages Functions) + D1 database `tuk-tuk-rush-db`
+(schema in `migrations/`, binding in `wrangler.toml`). Local: `npm run build`, then
+`npx wrangler d1 migrations apply tuk-tuk-rush-db --local` and `npx wrangler pages dev dist --port 8788`;
+the Vite dev server forwards `/api` there.
 
 Deploy a new version: `npm run deploy` (builds, then uploads `dist/` with Wrangler; needs `wrangler login` once).
 `public/_headers` caches the hashed files in `/assets` for a year and makes the page itself revalidate,
@@ -57,6 +65,11 @@ separate chunk that only downloads once a model file is configured.
 | Pause / resume | P or Esc, pause button | Pause button (auto-pauses when the tab is hidden) |
 | Mute | M, speaker button | Speaker button |
 | Horn | hold H (repeats every 1.6 s while held) | hold the HONK button |
+| Brake (tourist photos!) | ↓ or S | swipe down |
+| Air spin (while jumping) | ↑ or W | swipe up |
+| Haggle: lock the price | Space / Enter / tap | tap or Deal! |
+| Radio | F, radio button | radio button |
+| Leaderboard | L, Leaderboard button | Leaderboard button |
 | Garage | G, Garage button (start and results screens) | Garage button |
 | In the garage | ← → browse, Enter buy / drive, Esc or G back | Arrows or swipe, buttons |
 
@@ -82,6 +95,18 @@ separate chunk that only downloads once a model file is configured.
 - **Missions:** 3 active (start screen, bottom). Finishing one pays its coins at once (toast mid-run) and the
   next mission takes its slot after the run. 19 missions in order, then they repeat with 1.5x, 2x... targets.
   Some count over all runs (deliveries, honks, dogs). Never two missions about the same thing at once.
+- **Power-ups** float with the traffic (never inside a car): Krating Daeng nitro (smash through cars),
+  amulet (saves one crash), coin magnet, x2 coins; plus coin trails.
+- **Stunts:** two quick swerves = two wheels (swerve back to land, the same way again = tip over);
+  car-carrier ramp trucks and roadworks ramps launch you, swipe up in the air to spin.
+- **Police:** honk at a police car and it chases you for 20 s; keep changing lanes to escape.
+- **Passengers** (local, tourist, monk, grandma, office worker, party backpacker) each add a rule;
+  haggle the fare when they board (tap to lock the needle, too greedy and they walk).
+- **Events:** Songkran water-fight zones, Loy Krathong sky lanterns at night, a rare elephant
+  crossing, monsoon storms with lightning and slippery steering.
+- **Online:** leaderboard (all-time and per day), daily challenge (same seeded road for everyone,
+  perks off), ghost of your best run, shareable score card. Installable (Add to Home Screen) and
+  playable offline after the first visit.
 - **Passengers** ask for Bangkok landmarks (Wat Arun, Chatuchak Market, ...) and say "Khop khun!" (thank you).
 - **Close-call combo:** chain close calls within 3.5 s for x2, x3... coins (up to x5), with a brief slow motion and an FOV punch.
 - **Time of day:** each run starts in late afternoon and reaches full night after about 110 s. Neon signs, windows, street lamps, tail lights and the tuk-tuk's headlight come on as it gets dark.
@@ -134,6 +159,19 @@ src/
     garage.js        Garage screen: owned + selected tuk-tuks (saved), buy and choose
     obstacles.js     Obstacle models, zone state machine (idle -> clearing -> zone), hits, horn vs dogs
     missions.js      Active missions, progress, rewards, refill order (saved)
+    pickups.js       Coin trails, power-ups and lanterns (move with traffic)
+    stunts.js        Two-wheel tricks, jumps, air spins
+    police.js        Police chase car
+    passengers.js    Passenger types, haggling, ride rules
+    events.js        Monsoon storm (rain, lightning) and Loy Krathong sky lanterns
+    ghost.js         Records runs, replays your best as a see-through tuk-tuk
+    leaderboardScreen.js  Leaderboard screen + name box
+    scoreCard.js     Share image (crash photo + score)
+  core/rng.js        Seedable random numbers (daily challenge)
+  core/leaderboard.js  Leaderboard API client (timeouts, offline-safe)
+functions/           Leaderboard API (Cloudflare Pages Functions)
+migrations/          D1 database schema
+public/sw.js         Service worker (offline play); manifest + icons in public/
     geometry.js      Merged vertex-coloured meshes; per-vertex glow in the one shared material
     dayCycle.js      Sky dome, sun/moon/stars, fog, lights and glow from afternoon to night
     effects.js       Pooled instanced particles (smoke, sparks) and speed lines

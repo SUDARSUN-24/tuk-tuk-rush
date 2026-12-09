@@ -22,6 +22,7 @@ import { random, seedRandom, unseedRandom } from '../core/rng.js';
 import { createLeaderboard, todayUTC } from '../core/leaderboard.js';
 import { Ghost } from './ghost.js';
 import { LeaderboardScreen } from './leaderboardScreen.js';
+import { makeScoreCard } from './scoreCard.js';
 import { DEBUG } from '../core/debug.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -99,6 +100,7 @@ export class TukTukRush {
       onRadio: () => this.nextStation(),
       onDaily: () => this.startDaily(),
       onLeaderboard: () => this.openLeaderboard(),
+      onShare: () => this.shareCard(),
     });
     this.garage = new Garage(ui, save, {
       onPreview: (p) => this.onGaragePreview(p),
@@ -263,6 +265,48 @@ export class TukTukRush {
     this.showStart();
   }
 
+  /** Grab the current frame (the crash) for the share card. Must run right after a render. */
+  captureCard() {
+    try {
+      this.gfx.render();
+      const src = this.gfx.renderer.domElement;
+      const shot = document.createElement('canvas');
+      const w = 720;
+      shot.width = w;
+      shot.height = Math.round((w * src.height) / src.width);
+      shot.getContext('2d').drawImage(src, 0, 0, shot.width, shot.height);
+      this.cardShot = shot;
+    } catch {
+      this.cardShot = null; // a blocked or lost WebGL canvas: the card just has no photo
+    }
+  }
+
+  /** Share card: crash photo + score, as a PNG to share (phones) or download (desktop). */
+  async shareCard() {
+    const r = this.result;
+    if (!r) return;
+    const blob = await makeScoreCard(this.cardShot, r, this.board.name);
+    const file = new File([blob], 'tuk-tuk-rush-score.png', { type: 'image/png' });
+    const text = `I scored ${r.score} in Tuk-Tuk Rush (${r.district})! Can you beat me?`;
+    const url = 'https://tuk-tuk-rush.pages.dev';
+    try {
+      if (navigator.canShare && navigator.canShare({ files: [file] })) {
+        await navigator.share({ files: [file], title: 'Tuk-Tuk Rush', text, url });
+        return;
+      }
+    } catch (e) {
+      if (e && e.name === 'AbortError') return; // the player closed the share sheet
+    }
+    const a = document.createElement('a');
+    a.href = URL.createObjectURL(blob);
+    a.download = file.name;
+    document.body.append(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+    this.ui.popup('Score card saved', this.gfx.width / 2, this.gfx.height * 0.2, 'big');
+  }
+
   /** Name saved: if the last run is still waiting to be sent, send it now. */
   async onNameSaved(msg) {
     if (!this.pendingRun) return;
@@ -321,6 +365,7 @@ export class TukTukRush {
     if (this.state === 'over' && (this.overDelay > 0 || this.time - this.overShownAt < 0.3)) return;
     if (this.state !== 'start' && this.state !== 'over') return;
     this.state = 'garage';
+    this.rig.setCrashCam(false);
     // Clear the road so the showcase is just the tuk-tuk cruising down the street.
     this.traffic.reset();
     this.delivery.reset();
@@ -559,6 +604,8 @@ export class TukTukRush {
   startRun({ daily = false } = {}) {
     // Seed the run first: every random choice after this follows the seed.
     this.daily = daily ? todayUTC() : null;
+    this.rig.setCrashCam(false);
+    this.crashSlow = 0;
     if (this.daily) seedRandom(`tuktuk-${this.daily}`);
     else unseedRandom();
     this.applyTukTuk();
@@ -641,6 +688,9 @@ export class TukTukRush {
     this.overReason = reason;
     this.platform.gameplayStop();
     if (reason === 'crash') {
+      // Crash cam: a moment of slow motion from a low side angle.
+      this.crashSlow = CONFIG.crashCam.slowSeconds;
+      this.rig.setCrashCam(true, this.player.x <= 0 ? 1 : -1); // look from the open side of the road
       this.speed = -4; // bounce back off the car instead of sliding into it
       this.player.kick(0.35);
       this.rig.addShake(1);
@@ -648,7 +698,8 @@ export class TukTukRush {
       this.buzz([60, 40, 120]);
       const p = this.player.object.position;
       this.particles.burst(p.x, 0.9, p.z - 1.4, 26, { speed: 7, up: 5, gravity: 14, life: 0.7, size: 0.13, color: '#ffb02e' });
-      this.particles.burst(p.x, 0.6, p.z - 1.2, 10, { speed: 2.5, up: 1.5, life: 1.2, size: 0.45, grow: 0.8, color: '#6b6e75' });
+      // smaller puffs: the crash cam is close, big cubes would read as grey blocks
+      this.particles.burst(p.x, 0.6, p.z - 1.2, 10, { speed: 2.5, up: 1.5, life: 1.0, size: 0.22, grow: 0.45, color: '#6b6e75' });
     }
     this.timeScale = 1;
     this.slowTimer = 0;
@@ -705,7 +756,10 @@ export class TukTukRush {
     this.audio.setLoop('siren', { on: this.police.active && this.state === 'playing' });
     // Close-call slow motion: the world runs slower for a moment, timed in REAL seconds
     // so the slow motion itself can't stretch. Camera shake keeps real time too.
-    if (this.state === 'playing' && this.passengers.haggle) {
+    if (this.crashSlow > 0) {
+      this.crashSlow -= realDt;
+      this.timeScale = CONFIG.crashCam.slowScale;
+    } else if (this.state === 'playing' && this.passengers.haggle) {
       // Haggling: the world nearly stops while the needle sweeps (real time).
       this.passengers.updateHaggle(realDt);
       if (this.passengers.haggle) {
@@ -728,6 +782,7 @@ export class TukTukRush {
       this.overDelay -= dt;
       if (this.overDelay <= 0) {
         this.hud.showOver(this.result);
+        this.captureCard(); // freeze this frame for the share card
         if (this.result.isNewBest) {
           // Celebrate a new best: fanfare + gold confetti above the tuk-tuk.
           this.audio.play('delivered');

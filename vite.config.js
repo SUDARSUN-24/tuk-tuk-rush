@@ -4,6 +4,8 @@ import { defineConfig } from 'vite';
 // from any sub-folder (portals like CrazyGames host games in an iframe path).
 export default defineConfig({
   base: './',
+  // Build time, used to version the service worker (a new build = a fresh cache).
+  define: { __BUILD__: JSON.stringify(Date.now().toString(36)) },
   server: {
     host: true, // expose on LAN so a phone on the same Wi-Fi can open it
     // The leaderboard API runs in Cloudflare Pages Functions. Locally, run
