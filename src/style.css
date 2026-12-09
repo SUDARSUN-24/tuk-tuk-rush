@@ -394,3 +394,60 @@ html, body {
 @media (hover: none) { .horn-btn::after { display: none; } }
 .popup.horn { font-size: 22px; color: var(--paper); }
 @media (prefers-reduced-motion: reduce) { .district-banner { animation-duration: 3.4s; } }
+
+/* ---------- missions ---------- */
+.missions {
+  /* Pinned to the bottom so it never covers the tuk-tuk. */
+  position: absolute;
+  left: calc(16px + var(--safe-left));
+  right: calc(16px + var(--safe-right));
+  bottom: calc(16px + var(--safe-bottom));
+  margin: 0 auto;
+  width: auto;
+  max-width: 440px;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: rgba(20, 28, 45, 0.62);
+  text-align: left;
+}
+.missions-title { font-size: 12px; font-weight: 900; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); margin-bottom: 4px; }
+.mission { display: flex; align-items: center; gap: 8px; padding: 3px 0; font-size: 14px; font-weight: 700; }
+.mission + .mission { border-top: 1px solid rgba(255, 255, 255, 0.12); }
+.mission-text { flex: 1; }
+.mission-progress { font-size: 12px; opacity: 0.7; white-space: nowrap; }
+.mission-reward { display: flex; align-items: center; gap: 3px; font-weight: 900; white-space: nowrap; }
+.mission-reward .dot { width: 11px; height: 11px; border-radius: 50%; background: var(--accent); display: inline-block; }
+
+.mission-toast {
+  position: absolute;
+  left: calc(16px + var(--safe-left));
+  bottom: calc(28px + var(--safe-bottom));
+  max-width: min(420px, calc(100% - 120px));
+  padding: 8px 12px;
+  border-radius: 12px;
+  background: rgba(20, 28, 45, 0.82);
+  box-shadow: inset 0 0 0 2px var(--pickup);
+  font-size: 14px;
+  font-weight: 700;
+  text-align: left;
+  animation: toast 3s ease-out forwards;
+}
+.mission-toast b { color: var(--pickup); }
+.toast-reward { color: var(--accent); font-weight: 900; }
+@keyframes toast {
+  0% { opacity: 0; transform: translateY(16px); }
+  10%, 85% { opacity: 1; transform: translateY(0); }
+  100% { opacity: 0; }
+}
+.over-missions { display: flex; flex-direction: column; gap: 2px; }
+.over-mission { color: var(--pickup); font-weight: 800; font-size: 15px; }
+.popup.warn { font-size: 26px; color: #ffb020; }
+
+/* Results: stats in 4 columns when there is room, so the screen stays short. */
+@media (min-width: 620px) {
+  .over-stats { grid-template-columns: auto auto auto auto; column-gap: 22px; }
+  .over-stats span:nth-child(4n + 3) { padding-left: 10px; }
+}
+/* Short screens: hide the missions panel on the start screen behind nothing important. */
+@media (min-aspect-ratio: 1/1) { .missions { right: auto; width: min(400px, 38vw); } }
+@media (max-height: 480px) { .missions { display: none; } }

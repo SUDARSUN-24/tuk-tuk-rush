@@ -51,31 +51,88 @@ export const CONFIG = {
     {
       name: 'Khao San Road', thai: 'ถนนข้าวสาร', length: 650,
       fact: 'Backpacker street: banana pancakes, neon and music until late.',
-      gap: 30, two: 0.18, change: 0, moto: 0, bus: 0, van: 0.2,
+      gap: 30, two: 0.18, change: 0, moto: 0, bus: 0, van: 0.2, zones: ['market'], zoneRows: 3,
     },
     {
       name: 'Yaowarat', thai: 'เยาวราช', length: 850,
       fact: "Bangkok's Chinatown: gold shops by day, famous street food by night.",
-      gap: 26, two: 0.32, change: 0.18, moto: 0.15, bus: 0, van: 0.25,
+      gap: 26, two: 0.32, change: 0.18, moto: 0.15, bus: 0, van: 0.25, zones: ['market', 'monsoon'], zoneRows: 4,
     },
     {
       name: 'Sukhumvit', thai: 'สุขุมวิท', length: 1050,
       fact: 'Thanon Sukhumvit runs from Bangkok all the way to the Cambodian border.',
-      gap: 23, two: 0.42, change: 0.28, moto: 0.22, bus: 0.08, van: 0.25,
+      gap: 23, two: 0.42, change: 0.28, moto: 0.22, bus: 0.08, van: 0.25, zones: ['roadworks', 'monsoon'], zoneRows: 4,
     },
     {
       name: 'Silom', thai: 'สีลม', length: 1250,
       fact: 'Office towers by day, night markets and rooftop bars by night.',
-      gap: 21, two: 0.52, change: 0.36, moto: 0.28, bus: 0.12, van: 0.25,
+      gap: 21, two: 0.52, change: 0.36, moto: 0.28, bus: 0.12, van: 0.25, zones: ['roadworks', 'market'], zoneRows: 5,
     },
     {
       name: 'Ratchada Rush Hour', thai: 'รัชดา', length: Infinity,
       fact: 'Rot tit! ("traffic jam!") Survive Bangkok rush hour as long as you can.',
-      gap: 19, two: 0.62, change: 0.45, moto: 0.32, bus: 0.15, van: 0.25,
+      gap: 19, two: 0.62, change: 0.45, moto: 0.32, bus: 0.15, van: 0.25, zones: ['roadworks', 'market', 'monsoon'], zoneRows: 6,
     },
   ],
 
   districtBonus: { time: 8, coins: 10 }, // for clearing a district
+
+  /**
+   * Obstacle zones: every so often traffic thins out and a stretch of street obstacles
+   * follows. Obstacles stand still on the road while traffic drives forward, so a zone
+   * waits for a gap behind the last car first (an obstacle must never pass "through" a car).
+   *   hard obstacles = crash: roadworks, a food cart parked in the lane
+   *   soft obstacles = a penalty: a flood puddle slows you, a sleeping soi dog costs time
+   *   (honk and every dog nearby wakes up and trots off the road)
+   */
+  obstacles: {
+    firstZoneAt: 300, // metres into a run
+    every: [380, 540], // metres between zones (random in this range)
+    rowSpacing: 26, // metres between obstacle rows (more at high speed: at least 0.9 s apart)
+    twoChance: 0.45, // chance a row has obstacles in 2 lanes (never 3)
+    puddle: { time: 2, slow: 0.35 }, // seconds lost, share of speed lost (recovers over ~1.5 s)
+    dog: { time: 3, hornCoins: 2, reach: 75 },
+  },
+
+  /** What each zone contains (weights). Districts list which zones they use. */
+  zones: {
+    market: { title: 'Street market spills onto the road!', mix: { cart: 0.6, dog: 0.4 } },
+    roadworks: { title: 'Roadworks ahead!', mix: { roadworks: 0.75, puddle: 0.25 } },
+    monsoon: { title: 'Monsoon flooding ahead!', mix: { puddle: 0.6, dog: 0.2, roadworks: 0.2 } },
+  },
+
+  /**
+   * Missions: 3 are active at a time; finishing one pays coins at once and the next one
+   * from this list takes its place after the run. When the list runs out it starts again
+   * from `repeatFrom` with bigger targets and rewards.
+   * stat: distance | deliveries | bestCombo | closeCalls | coins | district | honks | dogs | obstacles
+   * run: true = in one run; false = adds up over all runs (deliveries, honks and dogs only).
+   * {n} in the text is replaced with the target.
+   */
+  missions: {
+    repeatFrom: 6,
+    list: [
+      { text: 'Drive {n} m in one run', stat: 'distance', target: 500, run: true, reward: 20 },
+      { text: 'Make {n} deliveries in one run', stat: 'deliveries', target: 2, run: true, reward: 25 },
+      { text: 'Honk {n} vehicles out of your way', stat: 'honks', target: 3, run: false, reward: 25 },
+      { text: 'Get a x{n} close-call combo', stat: 'bestCombo', target: 3, run: true, reward: 30 },
+      { text: 'Reach Yaowarat', stat: 'district', target: 1, run: true, reward: 30 },
+      { text: 'Wake {n} sleeping dogs with your horn', stat: 'dogs', target: 3, run: false, reward: 30 },
+      { text: 'Pass {n} street obstacles in one run', stat: 'obstacles', target: 10, run: true, reward: 35 },
+      { text: 'Make {n} close calls in one run', stat: 'closeCalls', target: 10, run: true, reward: 40 },
+      { text: 'Deliver {n} passengers', stat: 'deliveries', target: 10, run: false, reward: 50 },
+      { text: 'Reach Sukhumvit', stat: 'district', target: 2, run: true, reward: 50 },
+      { text: 'Collect {n} coins in one run', stat: 'coins', target: 60, run: true, reward: 50 },
+      { text: 'Drive {n} m in one run', stat: 'distance', target: 2000, run: true, reward: 60 },
+      { text: 'Get a x{n} close-call combo', stat: 'bestCombo', target: 5, run: true, reward: 70 },
+      { text: 'Make {n} deliveries in one run', stat: 'deliveries', target: 5, run: true, reward: 70 },
+      { text: 'Reach Silom', stat: 'district', target: 3, run: true, reward: 80 },
+      { text: 'Honk {n} vehicles out of your way', stat: 'honks', target: 25, run: false, reward: 80 },
+      { text: 'Pass {n} street obstacles in one run', stat: 'obstacles', target: 30, run: true, reward: 100 },
+      { text: 'Reach Ratchada Rush Hour', stat: 'district', target: 4, run: true, reward: 120 },
+      { text: 'Drive {n} m in one run', stat: 'distance', target: 5000, run: true, reward: 150 },
+    ],
+  },
 
   player: {
     width: 1.3,

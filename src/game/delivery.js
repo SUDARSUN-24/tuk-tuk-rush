@@ -91,6 +91,8 @@ export class Delivery {
   }
 
   laneIsSafe(lane, cars, worldSpeed, relSpeed) {
+    // Obstacles stand still like markers, so they keep their distance: just don't overlap.
+    if (this.obstacles && this.obstacles.laneBlockedNear(lane, D.markerZ, 12)) return false;
     const markerArrival = -D.markerZ / worldSpeed;
     for (const car of cars) {
       if (car.lane !== lane) continue;

@@ -11,6 +11,8 @@ import { DayCycle } from './dayCycle.js';
 import { Particles, SpeedLines } from './effects.js';
 import { registerSounds } from './sounds.js';
 import { Garage } from './garage.js';
+import { Obstacles } from './obstacles.js';
+import { Missions } from './missions.js';
 import { DEBUG } from '../core/debug.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -42,6 +44,9 @@ export class TukTukRush {
     this.player = new Player(scene);
     this.traffic = new Traffic(scene);
     this.delivery = new Delivery(scene);
+    this.obstacles = new Obstacles(scene);
+    this.delivery.obstacles = this.obstacles; // markers never land on an obstacle
+    this.missions = new Missions(save);
     // Traffic asks this before placing a car, so cars never sit on a delivery marker.
     this.avoid = (lane, z) => this.delivery.avoidLane(lane, z, this.speed, this.relSpeed);
     this.rig = new CameraRig(gfx.camera);
@@ -92,6 +97,7 @@ export class TukTukRush {
   showStart() {
     const furthest = this.bestDistrict > 0 ? CONFIG.districts[this.bestDistrict].name : '';
     this.hud.showStart(this.bestScore, this.totalCoins, this.garage.canAffordNew(), furthest);
+    this.hud.setMissions(this.missions.summary());
   }
 
   // ---------------------------------------------------------------- input
@@ -193,6 +199,7 @@ export class TukTukRush {
     // Clear the road so the showcase is just the tuk-tuk cruising down the street.
     this.traffic.reset();
     this.delivery.reset();
+    this.obstacles.reset();
     this.particles.clear();
     this.player.reset();
     this.dayTimeOverride = null;
@@ -234,8 +241,17 @@ export class TukTukRush {
     if (this.state !== 'playing') return;
     const car = this.traffic.honk(this.player.lane, this.relSpeed, this.avoid);
     if (car) {
+      this.honks++;
       const p = this.toScreen(car.x, 2.4, car.z);
       this.ui.popup('Make way!', p.x, p.y, 'horn');
+    }
+    // Every sleeping dog in earshot wakes up and trots off the road.
+    const dogs = this.obstacles.honk();
+    if (dogs) {
+      this.dogs += dogs;
+      this.addCoins(dogs * CONFIG.obstacles.dog.hornCoins);
+      this.audio.play('woof');
+      this.ui.popup(`Good dog! +${dogs * CONFIG.obstacles.dog.hornCoins}`, this.gfx.width / 2, this.gfx.height * 0.5, 'horn');
     }
   }
 
@@ -259,6 +275,11 @@ export class TukTukRush {
     this.timeLeft = CONFIG.run.startTime + (this.perk?.startTime || 0);
     this.districtIndex = 0;
     this.districtStart = 0;
+    this.honks = 0; // vehicles that pulled over for the horn
+    this.dogs = 0; // dogs woken by the horn
+    this.obstaclesPassed = 0;
+    this.speedPenalty = 0; // share of speed lost after a puddle, recovering
+    this.missionTimer = 0;
     this.destination = '';
     this.coinFraction = 0; // Golden Garuda's +20 % builds up here until it makes a whole coin
   }
@@ -300,6 +321,8 @@ export class TukTukRush {
     this.player.reset();
     this.traffic.reset();
     this.delivery.reset();
+    this.obstacles.reset();
+    this.missions.startRun();
     this.speed = CONFIG.speed.start;
     this.traffic.prepopulate(this.trafficProfile(), this.avoid);
     this.particles.clear();
@@ -321,7 +344,22 @@ export class TukTukRush {
     this.startRun();
   }
 
-  gameOver(reason) {
+  /** What the missions look at. */
+  runStats() {
+    return {
+      distance: this.distance,
+      deliveries: this.deliveries,
+      bestCombo: this.bestCombo,
+      closeCalls: this.nearMissCount,
+      coins: this.coins,
+      district: this.districtIndex,
+      honks: this.honks,
+      dogs: this.dogs,
+      obstacles: this.obstaclesPassed,
+    };
+  }
+
+  gameOver(reason, title = null) {
     this.state = 'over';
     this.overReason = reason;
     this.platform.gameplayStop();
@@ -339,6 +377,10 @@ export class TukTukRush {
     this.slowTimer = 0;
     this.player.setPassenger(false);
 
+    // Missions: a last check with the final numbers, then lifetime totals and refills.
+    for (const m of this.missions.check(this.runStats())) this.onMissionDone(m);
+    const missionsDone = this.missions.endRun(this.runStats());
+
     const score = Math.floor(this.distance) + this.coins * CONFIG.score.coinValue;
     const prevBest = this.bestScore;
     const isNewBest = score > prevBest;
@@ -349,6 +391,8 @@ export class TukTukRush {
 
     this.result = {
       reason,
+      title,
+      missions: missionsDone,
       score,
       best: Math.max(score, prevBest),
       isNewBest,
@@ -400,7 +444,10 @@ export class TukTukRush {
     const sf = clamp01((this.speed - CONFIG.speed.start) / (CONFIG.speed.max - CONFIG.speed.start));
     this.road.update(dt, this.speed);
     // Outside play, cars move with the road (everyone stops together after a crash).
-    if (this.state !== 'playing') this.traffic.update(dt, this.speed, 0, false);
+    if (this.state !== 'playing') {
+      this.traffic.update(dt, this.speed, 0, false);
+      this.obstacles.update(dt, this.speed, this.traffic, this.district, this.player, false);
+    }
     this.player.update(dt, this.time, sf);
     this.rig.update(realDt, this.player.x, sf);
     this.updateAtmosphere(dt, sf);
@@ -442,7 +489,8 @@ export class TukTukRush {
   updatePlaying(dt) {
     this.elapsed += dt;
     const S = CONFIG.speed;
-    this.speed = Math.min(S.max, S.start + S.rampPerSecond * this.elapsed);
+    this.speedPenalty *= Math.exp(-1.5 * dt); // puddle slowdown wears off
+    this.speed = Math.min(S.max, S.start + S.rampPerSecond * this.elapsed) * (1 - this.speedPenalty);
     this.distance += this.speed * dt;
 
     if (this.distance - this.districtStart >= this.district.length) this.enterDistrict(this.districtIndex + 1);
@@ -454,6 +502,16 @@ export class TukTukRush {
       return;
     }
     for (const car of this.nearMisses) this.onNearMiss(car);
+
+    for (const ev of this.obstacles.update(dt, this.speed, this.traffic, this.district, this.player, true)) {
+      if (this.onObstacleEvent(ev)) return; // crashed
+    }
+
+    this.missionTimer -= dt;
+    if (this.missionTimer <= 0) {
+      this.missionTimer = 0.25;
+      for (const m of this.missions.check(this.runStats())) this.onMissionDone(m);
+    }
 
     const events = this.delivery.update(dt, this.time, this.speed, this.relSpeed, this.player, this.traffic.cars);
     for (const ev of events) this.onDeliveryEvent(ev);
@@ -517,6 +575,50 @@ export class TukTukRush {
         this.ui.popup('Order failed', cx, cy, 'bad');
         break;
     }
+  }
+
+  /** Returns true if the run ended. */
+  onObstacleEvent(ev) {
+    const O = CONFIG.obstacles;
+    const o = ev.obstacle;
+    const cx = this.gfx.width / 2;
+    switch (ev.type) {
+      case 'zoneStart':
+        this.audio.play('tick');
+        this.ui.popup(CONFIG.zones[ev.theme].title, cx, this.gfx.height * 0.3, 'warn');
+        return false;
+      case 'passed':
+        this.obstaclesPassed++;
+        return false;
+      case 'hit':
+        if (o.hard) {
+          if (this.god) return false;
+          this.gameOver('crash', o.kind === 'cart' ? 'Hit a food cart!' : 'Crashed into roadworks!');
+          return true;
+        }
+        this.combo = 0;
+        if (o.kind === 'puddle') {
+          this.timeLeft = Math.max(0.1, this.timeLeft - O.puddle.time);
+          this.speedPenalty = O.puddle.slow;
+          this.audio.play('splash');
+          this.rig.addShake(0.25);
+          this.particles.burst(this.player.x, 0.3, -1.2, 24, { speed: 4, up: 5, gravity: 12, life: 0.7, size: 0.13, color: '#8cc8ee' });
+          this.ui.popup(`Splash! -${O.puddle.time}s`, cx, this.gfx.height * 0.4, 'bad');
+        } else {
+          this.timeLeft = Math.max(0.1, this.timeLeft - O.dog.time);
+          this.player.kick(0.18);
+          this.audio.play('woof');
+          this.ui.popup(`Woof! -${O.dog.time}s  (honk with H!)`, cx, this.gfx.height * 0.4, 'bad');
+        }
+        this.buzz(40);
+        return false;
+    }
+    return false;
+  }
+
+  onMissionDone(m) {
+    this.audio.play('mission');
+    this.hud.missionToast(m);
   }
 
   onNearMiss(car) {

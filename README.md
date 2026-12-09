@@ -5,7 +5,8 @@ A low-poly 3D endless driver set in Bangkok, built for the web (CrazyGames targe
 afternoon through sunset into night, generated sound, and game feel (close-call combos, slow motion,
 speed lines, particles). Phase 1 was the gray-box prototype that proved the driving.
 **Phase 3 (started):** a garage where coins buy new tuk-tuks; five Bangkok districts as levels;
-traffic that changes lanes (with blinkers), motorbike taxis, songthaews and city buses; a horn.
+traffic that changes lanes (with blinkers), motorbike taxis, songthaews and city buses; a horn;
+street obstacle zones; missions.
 
 Built with [Three.js](https://threejs.org) and [Vite](https://vite.dev), plain JavaScript. All game code and art are original.
 
@@ -64,6 +65,15 @@ separate chunk that only downloads once a model file is configured.
   its row, so all 3 lanes are never blocked at once. Motorbike taxis (orange vests) weave up to twice.
 - **Horn:** H or the HONK button. The nearest vehicle ahead in your lane pulls over if it safely can
   (room next to it, far enough away). 1.6 s cooldown.
+- **Obstacle zones** (every ~400-550 m, from 300 m): a street market spilling onto the road (food carts,
+  sleeping soi dogs), roadworks (barriers with arrow boards, flood puddles) or monsoon flooding. Food carts
+  and roadworks are a crash. A puddle costs 2 s and some speed; hitting a dog costs 3 s, but one honk wakes
+  every dog in earshot and it trots off (+2 coins each). Obstacles stand still while traffic drives forward,
+  so a zone first stops new traffic and waits for a gap behind the last car: an obstacle can never pass
+  "through" a car. Rows follow the same never-3-lanes rule as traffic. Numbers in `CONFIG.obstacles` / `CONFIG.zones`.
+- **Missions:** 3 active (start screen, bottom). Finishing one pays its coins at once (toast mid-run) and the
+  next mission takes its slot after the run. 19 missions in order, then they repeat with 1.5x, 2x... targets.
+  Some count over all runs (deliveries, honks, dogs). Never two missions about the same thing at once.
 - **Passengers** ask for Bangkok landmarks (Wat Arun, Chatuchak Market, ...) and say "Khop khun!" (thank you).
 - **Close-call combo:** chain close calls within 3.5 s for x2, x3... coins (up to x5), with a brief slow motion and an FOV punch.
 - **Time of day:** each run starts in late afternoon and reaches full night after about 110 s. Neon signs, windows, street lamps, tail lights and the tuk-tuk's headlight come on as it gets dark.
@@ -114,6 +124,8 @@ src/
     cameraRig.js     Chase camera, portrait fit, speed FOV, trauma shake, garage orbit
     hud.js           Start / HUD / pause / game-over / ad screens (DOM)
     garage.js        Garage screen: owned + selected tuk-tuks (saved), buy and choose
+    obstacles.js     Obstacle models, zone state machine (idle -> clearing -> zone), hits, horn vs dogs
+    missions.js      Active missions, progress, rewards, refill order (saved)
     geometry.js      Merged vertex-coloured meshes; per-vertex glow in the one shared material
     dayCycle.js      Sky dome, sun/moon/stars, fog, lights and glow from afternoon to night
     effects.js       Pooled instanced particles (smoke, sparks) and speed lines

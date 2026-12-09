@@ -63,6 +63,24 @@ export function registerSounds(audio) {
     [784, 988, 1175, 1568].forEach((f, i) => tone(k, { type: 'triangle', freq: f, start: 0.35 + i * 0.07, dur: 0.3, gain: 0.08 }));
   });
 
+  audio.register('mission', (k) => {
+    [659, 880, 1319].forEach((f, i) => tone(k, { type: 'square', freq: f, start: i * 0.06, dur: 0.16, gain: 0.07, lowpass: 4000 }));
+    tone(k, { type: 'triangle', freq: 1760, start: 0.2, dur: 0.5, gain: 0.1 });
+  });
+
+  audio.register('splash', (k) => {
+    noise(k, { filter: 'lowpass', freq: 2600, to: 400, dur: 0.5, gain: 0.35, attack: 0.005, q: 0.7 });
+    noise(k, { filter: 'bandpass', freq: 5000, to: 2500, start: 0.05, dur: 0.35, gain: 0.12, q: 1 });
+  });
+
+  // Small dog: two short barks, a pitch drop each with a bit of breathy noise.
+  audio.register('woof', (k) => {
+    for (const start of [0, 0.16]) {
+      tone(k, { type: 'sawtooth', freq: 620, to: 330, start, dur: 0.1, gain: 0.12, lowpass: 1800, attack: 0.004 });
+      noise(k, { filter: 'bandpass', freq: 900, start, dur: 0.08, gain: 0.08, q: 2 });
+    }
+  });
+
   audio.register('tick', (k) => {
     tone(k, { type: 'square', freq: 1000, dur: 0.05, gain: 0.05, lowpass: 3000 });
   });

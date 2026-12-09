@@ -46,7 +46,8 @@ export class Hud {
     };
     const startGarage = garageButton();
     this.startGarageBadge = startGarage.badge;
-    start.append(title, el('div', 'tap-to-start text-shadow', 'Tap to start'), hint, this.startBest, startGarage.b);
+    this.missionList = el('div', 'missions');
+    start.append(title, el('div', 'tap-to-start text-shadow', 'Tap to start'), hint, this.startBest, startGarage.b, this.missionList);
     ui.addScreen('start', start);
 
     // ---------- HUD ----------
@@ -91,7 +92,10 @@ export class Hud {
     this.hornBtn.setAttribute('aria-label', 'Horn (H)');
     this.hornBtn.textContent = 'HONK';
     this.hornBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onHorn(); });
-    hud.append(row, districtBar, this.order, this.banner, this.hornBtn);
+    this.toast = el('div', 'mission-toast');
+    this.toast.hidden = true;
+    this.toast.addEventListener('animationend', () => { this.toast.hidden = true; });
+    hud.append(row, districtBar, this.order, this.banner, this.hornBtn, this.toast);
     ui.addScreen('hud', hud);
 
     // ---------- pause ----------
@@ -105,6 +109,7 @@ export class Hud {
     this.overScore = el('div', 'score-big text-shadow');
     this.newBest = el('div', 'new-best', 'NEW BEST!');
     this.overStats = el('div', 'over-stats');
+    this.overMissions = el('div', 'over-missions');
     this.playAgainBtn = el('button', 'btn', 'Play again');
     this.playAgainBtn.type = 'button';
     this.playAgainBtn.addEventListener('click', (e) => { e.stopPropagation(); onPlayAgain(); });
@@ -117,6 +122,7 @@ export class Hud {
       this.overScore,
       this.newBest,
       this.overStats,
+      this.overMissions,
       this.unlockHint,
       this.playAgainBtn,
       overGarage.b,
@@ -178,6 +184,28 @@ export class Hud {
     this.banner.style.animation = '';
   }
 
+  /** Start screen: the three active missions with progress and reward. */
+  setMissions(list) {
+    this.missionList.replaceChildren(el('div', 'missions-title', 'Missions'));
+    for (const m of list) {
+      const row = el('div', 'mission');
+      const coin = el('span', 'mission-reward');
+      coin.append(el('span', 'dot'), ` ${m.reward}`);
+      const prog = m.run ? '' : `${Math.floor(m.progress)}/${m.target}`;
+      row.append(el('span', 'mission-text', m.text), el('span', 'mission-progress', prog), coin);
+      this.missionList.append(row);
+    }
+  }
+
+  /** Mid-run "Mission complete" toast. */
+  missionToast(m) {
+    this.toast.replaceChildren(el('b', '', 'Mission complete! '), `${m.text}  `, el('span', 'toast-reward', `+${m.reward}`));
+    this.toast.hidden = false;
+    this.toast.style.animation = 'none';
+    void this.toast.offsetWidth;
+    this.toast.style.animation = '';
+  }
+
   /** Grey the horn button out and refill it over the cooldown. */
   hornUsed(seconds) {
     const b = this.hornBtn;
@@ -233,10 +261,12 @@ export class Hud {
     return !first;
   }
 
-  showOver({ reason, score, best, isNewBest, distance, district, deliveries, nearMisses, bestCombo, coins, totalCoins, canAffordNew }) {
+  showOver({ reason, title, missions = [], score, best, isNewBest, distance, district, deliveries, nearMisses, bestCombo, coins, totalCoins, canAffordNew }) {
     this.unlockHint.hidden = !canAffordNew;
     this.overGarageBadge.hidden = !canAffordNew;
-    this.overReason.textContent = reason === 'crash' ? 'Crashed!' : 'Out of time!';
+    this.overReason.textContent = title || (reason === 'crash' ? 'Crashed!' : 'Out of time!');
+    this.overMissions.replaceChildren();
+    for (const m of missions) this.overMissions.append(el('div', 'over-mission', `✓ ${m.text}  +${m.reward}`));
     this.overScore.textContent = String(score);
     this.newBest.hidden = !isNewBest;
     this.overStats.replaceChildren();

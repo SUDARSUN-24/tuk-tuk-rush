@@ -172,6 +172,14 @@ export class Traffic {
     this.pool.releaseAll();
     this.nextRowIn = 0;
     this.lastOpen = 1;
+    this.paused = false; // true while an obstacle zone waits for a gap
+    this.backZ = T.spawnZ; // depth of the most recently spawned row (moves with traffic)
+  }
+
+  /** Start spawning again after an obstacle zone; the first row comes after `metres`. */
+  resume(metres) {
+    this.paused = false;
+    this.nextRowIn = metres;
   }
 
   /** Fill the empty road ahead at the start of a run so the action starts in seconds, not 15. */
@@ -190,6 +198,7 @@ export class Traffic {
    * avoid(lane, z) lets the delivery system keep cars off its marker's lane.
    */
   spawnRow(z, profile, avoid) {
+    this.backZ = Math.min(this.backZ, z);
     const lanesCount = CONFIG.lanes.count;
     let blocked = [];
     if (Math.random() < profile.two) {
@@ -375,11 +384,13 @@ export class Traffic {
       car.mesh.position.set(car.x, 0, car.z);
       if (car.z - car.length / 2 > T.despawnZ) this.pool.release(car);
     }
-    if (!spawning) return;
+    this.backZ += relSpeed * dt;
+    if (!spawning || this.paused) return;
     this.nextRowIn -= relSpeed * dt;
     if (this.nextRowIn <= 0) {
+      this.backZ = T.spawnZ;
       this.spawnRow(T.spawnZ, profile, avoid);
-      this.nextRowIn += this.rowGap(profile);
+      this.nextRowIn = Math.max(this.nextRowIn + this.rowGap(profile), 1);
     }
   }
 }
