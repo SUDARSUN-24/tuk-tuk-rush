@@ -90,6 +90,16 @@ export class Pickups {
     this.power.visible = false;
     scene.add(this.power);
     this.powerItem = null; // { kind, lane, x, z }
+    // Loy Krathong lanterns to catch (glowing, floating a bit higher than coins).
+    this.lanternMesh = new THREE.InstancedMesh(
+      merge([box(0.55, 0.7, 0.55, 0, 0, 0, '#ffb347', 1.6), box(0.36, 0.1, 0.36, 0, -0.4, 0, '#ffe08a', 2.2)]),
+      sharedMaterial, 8,
+    );
+    this.lanternMesh.frustumCulled = false;
+    this.lanternMesh.count = 0;
+    scene.add(this.lanternMesh);
+    this.lanterns = [];
+    this.lanternMode = false;
     this.events = [];
     this.reset();
   }
@@ -99,6 +109,10 @@ export class Pickups {
     this.coinMesh.count = 0;
     this.powerItem = null;
     this.power.visible = false;
+    this.lanterns.length = 0;
+    this.lanternMesh.count = 0;
+    this.lanternMode = false;
+    this.untilLantern = 0;
     this.untilTrail = P.firstTrailAt;
     this.untilPower = P.powerEvery[0] + random() * (P.powerEvery[1] - P.powerEvery[0]);
   }
@@ -107,7 +121,9 @@ export class Pickups {
   blocks(lane, z) {
     for (const c of this.coins) if (c.lane === lane && Math.abs(c.z - z) < 4) return true;
     const p = this.powerItem;
-    return Boolean(p && p.lane === lane && Math.abs(p.z - z) < 5);
+    if (p && p.lane === lane && Math.abs(p.z - z) < 5) return true;
+    for (const l of this.lanterns) if (l.lane === lane && Math.abs(l.z - z) < 4) return true;
+    return false;
   }
 
   /** A lane is free for a pickup span [zFar, zNear] if no car is within reach of it. */
@@ -172,6 +188,23 @@ export class Pickups {
       }
     }
 
+    if (spawning && !traffic.paused && this.lanternMode) {
+      this.untilLantern -= worldSpeed * dt;
+      if (this.untilLantern <= 0) {
+        const L = CONFIG.events.loyKrathong;
+        this.untilLantern = L.lanternEvery[0] + random() * (L.lanternEvery[1] - L.lanternEvery[0]);
+        const z = T.spawnZ - 2;
+        const start = Math.floor(random() * CONFIG.lanes.count);
+        for (let i = 0; i < CONFIG.lanes.count && this.lanterns.length < 8; i++) {
+          const lane = (start + i) % CONFIG.lanes.count;
+          if (!this.laneFree(traffic, lane, z - 2, z + 2)) continue;
+          this.lanterns.push({ lane, x: laneX(lane), z });
+          traffic.backZ = Math.min(traffic.backZ, z - 2);
+          break;
+        }
+      }
+    }
+
     // Coins
     const px = player.x;
     const py = player.object.position.y;
@@ -209,6 +242,28 @@ export class Pickups {
     }
     this.coinMesh.count = n;
     this.coinMesh.instanceMatrix.needsUpdate = true;
+
+    // Lanterns
+    let ln = 0;
+    for (let i = this.lanterns.length - 1; i >= 0; i--) {
+      const l = this.lanterns[i];
+      l.z += relSpeed * dt;
+      let gone = l.z > T.despawnZ;
+      if (!gone && spawning && Math.abs(l.x - px) < CONFIG.lanes.width * 0.5 && Math.abs(l.z) < 1.6) {
+        ev.push({ type: 'lantern' });
+        gone = true;
+      }
+      if (gone) this.lanterns.splice(i, 1);
+    }
+    for (const l of this.lanterns) {
+      dummy.position.set(l.x, 1.6 + Math.sin(time * 2 + l.z) * 0.15, l.z);
+      dummy.rotation.set(0, time + l.z, 0);
+      dummy.scale.setScalar(1);
+      dummy.updateMatrix();
+      this.lanternMesh.setMatrixAt(ln++, dummy.matrix);
+    }
+    this.lanternMesh.count = ln;
+    this.lanternMesh.instanceMatrix.needsUpdate = true;
 
     // Power-up
     const p = this.powerItem;

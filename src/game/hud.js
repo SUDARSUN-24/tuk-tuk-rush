@@ -136,13 +136,19 @@ export class Hud {
     this.haggle.append(this.haggleWho, this.haggleIntro, bar, this.hagglePrice, lockBtn, el('div', 'haggle-hint', 'Tap / Space to lock the price. Too greedy and they walk!'));
     this.ridePrompt = el('div', 'ride-prompt');
     this.ridePrompt.hidden = true;
+    this.splashEl = el('div', 'water-splash');
+    this.splashEl.hidden = true;
+    this.splashEl.addEventListener('animationend', () => { this.splashEl.hidden = true; });
+    this.boltEl = el('div', 'lightning-flash');
+    this.boltEl.hidden = true;
+    this.boltEl.addEventListener('animationend', () => { this.boltEl.hidden = true; });
     this.flashEl = el('div', 'camera-flash');
     this.flashEl.hidden = true;
     this.flashEl.addEventListener('animationend', () => { this.flashEl.hidden = true; });
     this.toast = el('div', 'mission-toast');
     this.toast.hidden = true;
     this.toast.addEventListener('animationend', () => { this.toast.hidden = true; });
-    hud.append(row, this.powerRow, districtBar, this.order, this.banner, this.stuntPrompt, this.chaseChip, this.hornBtn, this.toast, this.haggle, this.ridePrompt, this.flashEl);
+    hud.append(row, this.powerRow, districtBar, this.order, this.banner, this.stuntPrompt, this.chaseChip, this.hornBtn, this.toast, this.haggle, this.ridePrompt, this.flashEl, this.splashEl, this.boltEl);
     ui.addScreen('hud', hud);
 
     // ---------- pause ----------
@@ -220,7 +226,7 @@ export class Hud {
 
   /** District banner: "District 2 of 5 / Yaowarat / เยาวราช / fact / bonus". */
   showDistrict(district, index, total, bonus) {
-    this.bannerStep.textContent = `District ${index + 1} of ${total}`;
+    this.bannerStep.textContent = index < 0 ? 'Festival' : `District ${index + 1} of ${total}`;
     this.bannerName.textContent = district.name;
     this.bannerThai.textContent = district.thai;
     this.bannerFact.textContent = district.fact;
@@ -292,6 +298,18 @@ export class Hud {
     if (text) this.ridePrompt.textContent = text;
   }
 
+  /** Songkran: water drops all over the screen, running off. */
+  splash() { this.replay(this.splashEl); }
+
+  lightning() { this.replay(this.boltEl); }
+
+  replay(node) {
+    node.hidden = false;
+    node.style.animation = 'none';
+    void node.offsetWidth;
+    node.style.animation = '';
+  }
+
   /** Camera flash for a tourist photo. */
   flash() {
     this.flashEl.hidden = false;
@@ -358,7 +376,7 @@ export class Hud {
 
     let orderText = '';
     if (orderState === 'pickup') orderText = 'Pick up the passenger!';
-    else if (orderState === 'carrying') orderText = `${rider ? `${rider}: ` : ''}to ${destination}! ${Math.ceil(orderTimeLeft)}s`;
+    else if (orderState === 'carrying') orderText = `${rider ? `${rider}: to` : 'To'} ${destination}! ${Math.ceil(orderTimeLeft)}s`;
     if (this.last.order !== orderText) {
       this.last.order = orderText;
       this.order.textContent = orderText;

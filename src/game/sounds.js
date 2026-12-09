@@ -203,6 +203,30 @@ export function registerSounds(audio) {
     noise(k, { filter: 'highpass', freq: 1800, start: 0.07, dur: 0.05, gain: 0.25, attack: 0.001 });
   });
 
+  // Thunder: a long, low noise rumble with a crack at the start.
+  audio.register('thunder', (k) => {
+    noise(k, { filter: 'lowpass', freq: 1800, to: 120, dur: 2.6, gain: 0.5, attack: 0.01, q: 0.4 });
+    noise(k, { filter: 'lowpass', freq: 300, start: 0.3, dur: 2.2, gain: 0.35, attack: 0.3, q: 0.3 });
+  });
+
+  /** Rain: steady filtered noise; level follows the storm strength. */
+  audio.registerLoop('rain', ({ ctx, out, noise: buffer }) => {
+    const src = ctx.createBufferSource();
+    src.buffer = buffer;
+    src.loop = true;
+    const hp = ctx.createBiquadFilter();
+    hp.type = 'highpass';
+    hp.frequency.value = 900;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.frequency.value = 7000;
+    const level = ctx.createGain();
+    level.gain.value = 0;
+    src.connect(hp).connect(lp).connect(level).connect(out);
+    src.start();
+    return { set({ level: l = 0 }) { level.gain.setTargetAtTime(l * 0.16, ctx.currentTime, 0.4); } };
+  });
+
   audio.register('tick', (k) => {
     tone(k, { type: 'square', freq: 1000, dur: 0.05, gain: 0.05, lowpass: 3000 });
   });

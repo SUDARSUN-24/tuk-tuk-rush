@@ -57,22 +57,22 @@ export const CONFIG = {
     {
       name: 'Yaowarat', thai: 'เยาวราช', length: 850,
       fact: "Bangkok's Chinatown: gold shops by day, famous street food by night.",
-      gap: 26, two: 0.32, change: 0.18, moto: 0.15, bus: 0, van: 0.25, ramp: 0.04, police: 0.03, zones: ['market', 'monsoon'], zoneRows: 4,
+      gap: 26, two: 0.32, change: 0.18, moto: 0.15, bus: 0, van: 0.25, ramp: 0.04, police: 0.03, zones: ['market', 'monsoon', 'songkran'], zoneRows: 4,
     },
     {
       name: 'Sukhumvit', thai: 'สุขุมวิท', length: 1050,
       fact: 'Thanon Sukhumvit runs from Bangkok all the way to the Cambodian border.',
-      gap: 23, two: 0.42, change: 0.28, moto: 0.22, bus: 0.08, van: 0.25, ramp: 0.05, police: 0.04, zones: ['roadworks', 'monsoon'], zoneRows: 4,
+      gap: 23, two: 0.42, change: 0.28, moto: 0.22, bus: 0.08, van: 0.25, ramp: 0.05, police: 0.04, zones: ['roadworks', 'monsoon', 'songkran', 'elephant'], zoneRows: 4,
     },
     {
       name: 'Silom', thai: 'สีลม', length: 1250,
       fact: 'Office towers by day, night markets and rooftop bars by night.',
-      gap: 21, two: 0.52, change: 0.36, moto: 0.28, bus: 0.12, van: 0.25, ramp: 0.05, police: 0.05, zones: ['roadworks', 'market'], zoneRows: 5,
+      gap: 21, two: 0.52, change: 0.36, moto: 0.28, bus: 0.12, van: 0.25, ramp: 0.05, police: 0.05, zones: ['roadworks', 'market', 'songkran', 'elephant'], zoneRows: 5,
     },
     {
       name: 'Ratchada Rush Hour', thai: 'รัชดา', length: Infinity,
       fact: 'Rot tit! ("traffic jam!") Survive Bangkok rush hour as long as you can.',
-      gap: 19, two: 0.62, change: 0.45, moto: 0.32, bus: 0.15, van: 0.25, ramp: 0.06, police: 0.06, zones: ['roadworks', 'market', 'monsoon'], zoneRows: 6,
+      gap: 19, two: 0.62, change: 0.45, moto: 0.32, bus: 0.15, van: 0.25, ramp: 0.06, police: 0.06, zones: ['roadworks', 'market', 'monsoon', 'elephant'], zoneRows: 6,
     },
   ],
 
@@ -100,6 +100,18 @@ export const CONFIG = {
     market: { title: 'Street market spills onto the road!', mix: { cart: 0.6, dog: 0.4 } },
     roadworks: { title: 'Roadworks ahead!', mix: { roadworks: 0.6, puddle: 0.2, ramp: 0.2 } },
     monsoon: { title: 'Monsoon flooding ahead!', mix: { puddle: 0.6, dog: 0.2, roadworks: 0.2 } },
+    // Festival: no hard obstacles, drive through water arches while the crowd soaks you.
+    songkran: { title: 'Songkran! Happy Thai New Year: water fight!', mix: { arch: 1 }, rows: 7 },
+    // One elephant walks slowly across the road. Horns don't impress it.
+    elephant: { title: 'Elephant crossing! (horns won\'t help)', mix: { elephant: 1 }, rows: 1 },
+  },
+
+  /** Special events. */
+  events: {
+    songkran: { archCoins: 3, splashChance: 0.6 },
+    elephant: { speed: 1.4 }, // metres per second, walking across the road
+    loyKrathong: { atNight: 0.85, seconds: 40, lanternEvery: [55, 85], lanternTime: 1, lanternCoins: 2 },
+    storm: { after: [450, 1300], seconds: 42, fade: 4, steering: 0.65, lightningEvery: [4, 9] },
   },
 
   /**
@@ -133,6 +145,8 @@ export const CONFIG = {
       { text: 'Collect {n} coins in one run', stat: 'coins', target: 60, run: true, reward: 50 },
       { text: 'Escape the police {n}x', stat: 'escapes', target: 1, run: false, reward: 60 },
       { text: 'Jump {n} times in one run', stat: 'jumps', target: 3, run: true, reward: 50 },
+      { text: 'Drive through {n} Songkran water arches', stat: 'arches', target: 5, run: false, reward: 50 },
+      { text: 'Catch {n} Loy Krathong lanterns', stat: 'lanterns', target: 3, run: false, reward: 60 },
       { text: 'Drive {n} m in one run', stat: 'distance', target: 2000, run: true, reward: 60 },
       { text: 'Get a x{n} close-call combo', stat: 'bestCombo', target: 5, run: true, reward: 70 },
       { text: 'Make {n} deliveries in one run', stat: 'deliveries', target: 5, run: true, reward: 70 },

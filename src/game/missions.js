@@ -2,7 +2,7 @@ import { CONFIG } from './config.js';
 
 const M = CONFIG.missions;
 // Stats that can add up over runs (missions with run: false).
-const TOTAL_STATS = ['deliveries', 'honks', 'dogs', 'twoWheels', 'jumps', 'spins', 'smashes', 'escapes', 'photos', 'merits'];
+const TOTAL_STATS = ['deliveries', 'honks', 'dogs', 'twoWheels', 'jumps', 'spins', 'smashes', 'escapes', 'photos', 'merits', 'arches', 'lanterns'];
 
 /**
  * Three active missions. Each slot remembers which list entry it is, which "cycle" of the

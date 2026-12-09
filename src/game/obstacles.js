@@ -15,7 +15,79 @@ const KINDS = {
   puddle: { width: 2.2, length: 3.4, hard: false },
   dog: { width: 0.9, length: 1.2, hard: false },
   ramp: { width: 2.2, length: 2.6, hard: false }, // a launch ramp: drive over it to jump
+  arch: { width: 1.6, length: 0.8, hard: false }, // Songkran water arch: drive through for coins
+  crowd: { width: 0, length: 0, hard: false }, // Songkran crowd on the sidewalk (never touches you)
+  elephant: { width: 3.0, length: 1.7, hard: true }, // walks across the road (sideways)
 };
+
+/** Songkran water arch over one lane: blue-and-white posts, a spray of water on top. */
+function buildArch() {
+  const parts = [];
+  for (const s of [-1, 1]) {
+    parts.push(cylinder(0.12, 0.14, 3.0, s * 1.15, 1.5, 0, '#2f8fd8', 8));
+    for (let k = 0; k < 5; k++) parts.push(box(0.3, 0.12, 0.3, s * 1.15, 0.4 + k * 0.6, 0, '#f5f5f0'));
+  }
+  for (let k = 0; k <= 8; k++) {
+    const u = (k / 8) * 2 - 1;
+    parts.push(box(0.36, 0.28, 0.3, u * 1.1, 3.0 + 0.45 * (1 - u * u), 0, k % 2 ? '#f5f5f0' : '#2f8fd8'));
+  }
+  // falling water curtain (light, glowing a little)
+  for (let k = 0; k < 7; k++) {
+    parts.push(box(0.05, 2.4, 0.05, -0.9 + k * 0.3, 1.7, 0.05, '#9fd8ff', 0.5));
+  }
+  parts.push(box(1.0, 0.36, 0.08, 0, 3.1, 0.16, '#ff4fa3', 0.6)); // "Happy Songkran" banner
+  return merge(parts);
+}
+
+/** Songkran crowd on the sidewalk: four people in flowery shirts with water guns and bowls. */
+function buildCrowd() {
+  const shirts = ['#ff8fb8', '#2ec4b6', '#ffcf2e', '#8e6bbf'];
+  const parts = [];
+  shirts.forEach((c, i) => {
+    const x = (i - 1.5) * 0.55;
+    const z = (i % 2) * 0.5;
+    parts.push(box(0.36, 0.5, 0.26, x, 0.95, z, '#2a3550')); // legs
+    parts.push(box(0.42, 0.5, 0.3, x, 1.45, z, c));
+    parts.push(ball(0.15, x, 1.86, z, '#d9a77a'));
+    parts.push(ball(0.16, x, 1.92, z + 0.04, '#1e1610'));
+    if (i % 2) parts.push(box(0.5, 0.1, 0.1, x + 0.2, 1.5, z - 0.3, '#ff3df0', 0.4)); // water gun
+    else parts.push(cylinder(0.2, 0.14, 0.14, x, 1.3, z - 0.28, '#d9dde2', 8)); // silver bowl
+  });
+  return merge(parts);
+}
+
+/** Elephant with a mahout and a red-and-gold blanket; walks along x (across the road). */
+function buildElephant() {
+  const grey = '#a4a4ac'; // light enough to read against the dark road
+  const dark = '#83838b';
+  const parts = [
+    blobShadow(3.4, 2.0),
+    box(2.4, 1.6, 1.5, 0, 2.0, 0, grey), // body, long side across the road
+    box(1.1, 1.2, 1.2, 1.55, 2.3, 0, grey), // head (faces +x)
+    box(0.12, 1.0, 0.9, 1.4, 2.4, 0.75, dark), // ears
+    box(0.12, 1.0, 0.9, 1.4, 2.4, -0.75, dark),
+    tiltedBox(0.35, 1.5, 0.35, 2.15, 1.4, 0, 0, 0, 0.25, grey), // trunk
+    box(0.5, 0.08, 0.08, 2.0, 1.9, 0.35, '#f5f1e6'), // tusks
+    box(0.5, 0.08, 0.08, 2.0, 1.9, -0.35, '#f5f1e6'),
+    // Ceremonial blanket, red with gold borders, hanging down both sides; glows a little at night.
+    box(1.6, 0.12, 1.62, -0.1, 2.86, 0, '#d42030', 0.25),
+    box(1.6, 0.9, 0.06, -0.1, 2.4, 0.79, '#d42030', 0.25),
+    box(1.6, 0.9, 0.06, -0.1, 2.4, -0.79, '#d42030', 0.25),
+    box(1.64, 0.1, 0.08, -0.1, 1.95, 0.8, '#ffd75e', 0.6),
+    box(1.64, 0.1, 0.08, -0.1, 1.95, -0.8, '#ffd75e', 0.6),
+    box(0.9, 0.5, 0.06, 1.62, 2.65, 0.62, '#ffd75e', 0.5), // gold headdress on the forehead
+    box(0.9, 0.5, 0.06, 1.62, 2.65, -0.62, '#ffd75e', 0.5),
+    // mahout
+    box(0.34, 0.45, 0.28, 0.5, 3.2, 0, '#2f6fb5'),
+    ball(0.14, 0.5, 3.56, 0, '#c99a6b'),
+    box(0.3, 0.08, 0.3, 0.5, 3.68, 0, '#e3b23c'), // headcloth
+    tiltedBox(0.25, 0.25, 0.4, -1.3, 2.4, 0, 0, 0, -0.6, dark), // tail
+  ];
+  for (const [x, z] of [[-0.8, -0.5], [-0.8, 0.5], [0.8, -0.5], [0.8, 0.5]]) {
+    parts.push(box(0.45, 1.3, 0.45, x, 0.65, z, dark));
+  }
+  return merge(parts);
+}
 
 /** Plywood launch ramp with yellow-black chevrons. */
 function buildRamp() {
@@ -119,7 +191,10 @@ function buildDog() {
 
 export class Obstacles {
   constructor(scene) {
-    this.geos = { roadworks: buildRoadworks(), cart: buildCart(), puddle: buildPuddle(), dog: buildDog(), ramp: buildRamp() };
+    this.geos = {
+      roadworks: buildRoadworks(), cart: buildCart(), puddle: buildPuddle(), dog: buildDog(), ramp: buildRamp(),
+      arch: buildArch(), crowd: buildCrowd(), elephant: buildElephant(),
+    };
     this.pool = new Pool(
       () => {
         const mesh = new THREE.Mesh(this.geos.roadworks, sharedMaterial);
@@ -146,6 +221,7 @@ export class Obstacles {
   /** True while a zone is being set up or obstacles are still ahead: no new delivery markers there. */
   laneBlockedNear(lane, z, margin = 10) {
     for (const o of this.pool.active) {
+      if (o.kind === 'elephant' && Math.abs(o.z - z) < margin) return true; // it walks into every lane
       if (o.lane === lane && !o.fleeing && Math.abs(o.z - z) < margin) return true;
     }
     return false;
@@ -170,6 +246,39 @@ export class Obstacles {
     o.mesh.position.set(o.x, 0, z);
     o.mesh.rotation.set(0, kind === 'dog' ? (random() < 0.5 ? 0 : Math.PI) : 0, 0);
     o.mesh.visible = true;
+    o.splashed = false;
+    return o;
+  }
+
+  /** Songkran: arches in 1-2 lanes plus a crowd on each sidewalk. */
+  spawnSongkranRow() {
+    const lanes = CONFIG.lanes.count;
+    const a = Math.floor(random() * lanes);
+    this.spawn('arch', a, T.spawnZ);
+    if (random() < 0.5) this.spawn('arch', (a + 1 + Math.floor(random() * 2)) % lanes, T.spawnZ);
+    const edge = (CONFIG.lanes.count * CONFIG.lanes.width) / 2 + 1.3;
+    for (const s of [-1, 1]) {
+      const c = this.spawn('crowd', 1, T.spawnZ - 4);
+      c.x = s * edge;
+      c.lane = -1; // not in any lane
+      c.mesh.position.x = c.x;
+      c.mesh.rotation.y = s > 0 ? -Math.PI / 2 : Math.PI / 2; // facing the road
+    }
+  }
+
+  /** The elephant enters from one sidewalk and walks across. */
+  spawnElephant() {
+    const dir = random() < 0.5 ? -1 : 1;
+    const o = this.spawn('elephant', dir > 0 ? 0 : 2, T.spawnZ);
+    o.walkDir = dir;
+    o.x = -dir * 6.5;
+    o.mesh.position.x = o.x;
+    o.mesh.rotation.y = dir > 0 ? 0 : Math.PI; // its head (+x) points where it walks
+  }
+
+  /** Elephants anywhere ahead within reach (horns do nothing to them). */
+  elephantAhead(reach) {
+    return this.pool.active.some((o) => o.kind === 'elephant' && o.z < 0 && o.z > -reach);
   }
 
   /** One row of a zone: 1 or 2 lanes, never 3; the open lane moves at most one lane per row. */
@@ -238,6 +347,13 @@ export class Obstacles {
         if (o.mesh.position.y < -6) this.pool.release(o);
         continue;
       }
+      if (o.kind === 'elephant') {
+        o.t += dt;
+        o.x += o.walkDir * CONFIG.events.elephant.speed * dt;
+        o.lane = Math.max(0, Math.min(2, Math.round(o.x / CONFIG.lanes.width) + 1));
+        o.mesh.position.y = Math.abs(Math.sin(o.t * 3)) * 0.06; // heavy steps
+        o.mesh.rotation.z = Math.sin(o.t * 3) * 0.02;
+      }
       if (o.fleeing) {
         o.t += dt;
         o.x += o.fleeDir * 5 * dt;
@@ -246,7 +362,13 @@ export class Obstacles {
       o.mesh.position.x = o.x;
       o.mesh.position.z = o.z;
       // Flying over it: no contact (landing on it is checked once the tuk-tuk is low again).
-      if (spawning && !o.hit && !o.passed && !o.fleeing && player.air < (o.kind === 'ramp' ? 0.3 : 0.9)) {
+      if (o.kind === 'crowd') {
+        // Songkran crowd: as you pass, they let you have it.
+        if (spawning && !o.splashed && o.z > -3) {
+          o.splashed = true;
+          ev.push({ type: 'crowdSplash', obstacle: o });
+        }
+      } else if (spawning && !o.hit && !o.passed && !o.fleeing && player.air < (o.kind === 'ramp' ? 0.3 : o.kind === 'elephant' ? 3 : 0.9)) {
         if (overlaps(player.x, 0, player.width, player.length, o.x, o.z, o.width, o.length)) {
           o.hit = true;
           ev.push({ type: 'hit', obstacle: o });
@@ -278,13 +400,16 @@ export class Obstacles {
           this.state = 'zone';
           this.untilRow = 0;
           ev.push({ type: 'zoneStart', theme: this.theme });
+          if (CONFIG.zones[this.theme].rows) this.rowsLeft = CONFIG.zones[this.theme].rows;
         }
         break;
       }
       case 'zone':
         this.untilRow -= worldSpeed * dt;
         if (this.untilRow <= 0) {
-          this.spawnRow(CONFIG.zones[this.theme].mix);
+          if (this.theme === 'songkran') this.spawnSongkranRow();
+          else if (this.theme === 'elephant') this.spawnElephant();
+          else this.spawnRow(CONFIG.zones[this.theme].mix);
           this.rowsLeft--;
           this.untilRow = Math.max(O.rowSpacing, worldSpeed * 0.9);
           if (this.rowsLeft <= 0) {

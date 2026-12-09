@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { glowUniform } from './geometry.js';
+import { CONFIG } from './config.js';
 
 /**
  * Time of day, from late afternoon (t = 0) to night (t = 1).
@@ -21,6 +22,11 @@ const COLOR_KEYS = ['top', 'horizon', 'sun', 'hemiSky', 'hemiGround', 'disc'];
 for (const k of KEYS) for (const c of COLOR_KEYS) k[c] = new THREE.Color(k[c]);
 
 const SKY_RADIUS = 160;
+
+const STORM_GREY = new THREE.Color('#59616c');
+const FLASH = new THREE.Color('#e8f0ff');
+const FOG_NEAR = CONFIG.world.fogNear;
+const FOG_FAR = CONFIG.world.fogFar;
 
 export class DayCycle {
   constructor(scene, camera, { hemi, sun }) {
@@ -64,7 +70,19 @@ export class DayCycle {
 
     this.t = -1;
     this.night = 0;
+    this.weather = 0; // 0 clear .. 1 full monsoon storm
+    this.lightning = 0; // 0..1 flash
     this.set(0);
+  }
+
+  /** Storm and lightning change the light on top of the time of day. */
+  setWeather(weather, lightning) {
+    if (Math.abs(weather - this.weather) < 0.002 && Math.abs(lightning - this.lightning) < 0.01) return;
+    this.weather = weather;
+    this.lightning = lightning;
+    const t = this.t;
+    this.t = -1; // force a recompute
+    this.set(t);
   }
 
   set(t) {
@@ -89,14 +107,28 @@ export class DayCycle {
     }
     col.needsUpdate = true;
 
-    if (this.scene.fog) this.scene.fog.color.copy(s.horizon);
+    // Storm: grey it all down, thicker fog, wet neon shines a bit more. Lightning: a flash.
+    const w = this.weather || 0;
+    const fl = this.lightning || 0;
+    if (w > 0) {
+      const grey = STORM_GREY;
+      for (let v = 0; v < this.skyHeights.length; v++) {
+        tmp.fromBufferAttribute(col, v).lerp(grey, 0.65 * w);
+        col.setXYZ(v, tmp.r, tmp.g, tmp.b);
+      }
+    }
+    if (this.scene.fog) {
+      this.scene.fog.color.copy(s.horizon).lerp(STORM_GREY, 0.6 * w).lerp(FLASH, fl * 0.5);
+      this.scene.fog.near = FOG_NEAR * (1 - 0.45 * w);
+      this.scene.fog.far = FOG_FAR * (1 - 0.35 * w);
+    }
     this.scene.background = null;
     this.hemi.color.copy(s.hemiSky);
     this.hemi.groundColor.copy(s.hemiGround);
-    this.hemi.intensity = mix('hemiI');
+    this.hemi.intensity = mix('hemiI') * (1 - 0.35 * w) + fl * 2.2;
     this.sun.color.copy(s.sun);
-    this.sun.intensity = mix('sunI');
-    glowUniform.value = mix('glow');
+    this.sun.intensity = mix('sunI') * (1 - 0.7 * w);
+    glowUniform.value = mix('glow') + 0.35 * w;
 
     // The sun sits low over the far end of the road and sinks below the horizon.
     const sunY = mix('sunY');

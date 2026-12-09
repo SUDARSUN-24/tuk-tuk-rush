@@ -17,6 +17,7 @@ import { Pickups } from './pickups.js';
 import { Stunts } from './stunts.js';
 import { Police } from './police.js';
 import { Passengers } from './passengers.js';
+import { Events } from './events.js';
 import { random } from '../core/rng.js';
 import { DEBUG } from '../core/debug.js';
 
@@ -56,6 +57,7 @@ export class TukTukRush {
     this.stunts = new Stunts(this.player);
     this.police = new Police(scene);
     this.passengers = new Passengers();
+    this.director = new Events(scene, gfx.camera); // storm, Loy Krathong
     // Traffic asks this before placing a car (or moving into a lane): never onto a
     // delivery marker, a coin trail or a power-up.
     this.avoid = (lane, z) => this.delivery.avoidLane(lane, z, this.speed, this.relSpeed) || this.pickups.blocks(lane, z);
@@ -291,6 +293,9 @@ export class TukTukRush {
       const p = this.toScreen(car.x, 2.4, car.z);
       this.ui.popup('Make way!', p.x, p.y, 'horn');
     }
+    if (this.obstacles.elephantAhead(CONFIG.horn.reach)) {
+      this.ui.popup('The elephant ignores your horn.', this.gfx.width / 2, this.gfx.height * 0.4, 'horn');
+    }
     // Every sleeping dog in earshot wakes up and trots off the road.
     const dogs = this.obstacles.honk();
     if (dogs) {
@@ -345,6 +350,9 @@ export class TukTukRush {
     this.escapes = 0;
     this.photos = 0;
     this.merits = 0;
+    this.arches = 0; // Songkran water arches driven through
+    this.lanternsCaught = 0;
+    this.thunderIn = 0;
     this.bestHaggle = 0; // highest fare multiplier agreed this run
     this.ride = null; // passenger type for the HUD
   }
@@ -452,6 +460,7 @@ export class TukTukRush {
     this.stunts.reset();
     this.police.reset();
     this.passengers.reset();
+    this.director.reset();
     this.missions.startRun();
     this.speed = CONFIG.speed.start;
     this.traffic.prepopulate(this.trafficProfile(), this.avoid);
@@ -460,6 +469,7 @@ export class TukTukRush {
     this.timeScale = 1;
     this.slowTimer = 0;
     this.dayTimeOverride = null;
+    this.dayCycle.set(CONFIG.dayCycle.start); // not last run's night (Loy Krathong would fire at once)
     this.state = 'playing';
     this.hud.showHud();
     this.hud.setStuntPrompt(null);
@@ -493,6 +503,8 @@ export class TukTukRush {
       escapes: this.escapes,
       photos: this.photos,
       merits: this.merits,
+      arches: this.arches,
+      lanterns: this.lanternsCaught,
       dogs: this.dogs,
       obstacles: this.obstaclesPassed,
     };
@@ -611,6 +623,20 @@ export class TukTukRush {
       this.obstacles.update(dt, this.speed, this.traffic, this.district, this.player, false);
       this.pickups.update(dt, this.time, this.state === 'over' ? this.speed : 0, this.speed, this.traffic, this.player, { spawning: false });
     }
+    // Storm and Loy Krathong (run in every state so the weather fades out after a run).
+    const playing = this.state === 'playing';
+    for (const ev of this.director.update(dt, { distance: this.distance, district: this.district, night: this.dayCycle.night, worldSpeed: Math.max(0, this.speed), playing })) {
+      if (playing) this.onDirectorEvent(ev);
+    }
+    if (this.thunderIn > 0) {
+      this.thunderIn -= realDt;
+      if (this.thunderIn <= 0) { this.audio.play('thunder'); this.rig.addShake(0.15); }
+    }
+    // Wet road: steering gets sluggish in the storm.
+    const baseSpring = (this.perk && this.perk.laneSpring) || CONFIG.player.laneSpring;
+    this.player.laneSpring = baseSpring * (1 - (1 - CONFIG.events.storm.steering) * this.director.weather);
+    this.audio.setLoop('rain', { level: this.director.weather });
+
     this.player.update(dt, this.time, sf);
     if (this.state !== 'playing') {
       this.police.update(dt, this.player, this.traffic, this.obstacles);
@@ -628,6 +654,7 @@ export class TukTukRush {
     else if (this.state === 'garage') t = CONFIG.garage.dayTime;
     else if (this.state !== 'start') t = C.start + (1 - C.start) * clamp01(this.elapsed / C.seconds);
     this.dayCycle.set(t);
+    this.dayCycle.setWeather(this.director.weather, this.director.lightning);
     this.dayCycle.update();
     this.player.setNight(this.dayCycle.night);
 
@@ -683,6 +710,7 @@ export class TukTukRush {
 
     for (const ev of this.pickups.update(dt, this.time, this.relSpeed, this.speed, this.traffic, this.player, { magnet: this.powers.magnet > 0 })) {
       if (ev.type === 'coin') this.addCoins(this.powers.double > 0 ? 2 : 1);
+      else if (ev.type === 'lantern') this.onLantern();
       else this.activatePower(ev.kind, ev.x, ev.z);
     }
     for (const car of this.nearMisses) this.onNearMiss(car);
@@ -784,6 +812,46 @@ export class TukTukRush {
     }
   }
 
+  /** Songkran: a bucket of water over the tuk-tuk (and the screen). */
+  soak() {
+    this.audio.play('splash');
+    this.hud.splash();
+    this.particles.burst(this.player.x, 2.2, -0.5, 26, { speed: 3, up: 3, gravity: 12, life: 0.8, size: 0.12, color: '#9fd8ff' });
+  }
+
+  onLantern() {
+    const L = CONFIG.events.loyKrathong;
+    this.lanternsCaught++;
+    this.timeLeft += L.lanternTime;
+    this.addCoins(L.lanternCoins);
+    this.audio.play('shield');
+    this.particles.burst(this.player.x, 2, -0.5, 16, { speed: 3, up: 4, gravity: 3, life: 1, size: 0.12, color: '#ffb347' });
+    this.ui.popup(`Make a wish! +${L.lanternTime}s +${L.lanternCoins}`, this.gfx.width / 2, this.gfx.height * 0.36, 'power');
+  }
+
+  /** Storm and festival moments from the event director. */
+  onDirectorEvent(ev) {
+    const cx = this.gfx.width / 2;
+    switch (ev.type) {
+      case 'stormStart':
+        this.storms = (this.storms || 0) + 1;
+        this.ui.popup('Monsoon storm! Slippery road', cx, this.gfx.height * 0.3, 'warn');
+        break;
+      case 'thunder':
+        this.hud.lightning();
+        this.thunderIn = ev.delay;
+        break;
+      case 'loyStart':
+        this.audio.play('district');
+        this.pickups.lanternMode = true;
+        this.hud.showDistrict({ name: 'Loy Krathong', thai: 'ลอยกระทง', fact: 'Sky lanterns fill the night. Catch one and make a wish!' }, -1, 0, '');
+        break;
+      case 'loyEnd':
+        this.pickups.lanternMode = false;
+        break;
+    }
+  }
+
   lockHaggle() {
     if (this.state === 'playing' && this.passengers.haggle) this.passengers.lock();
   }
@@ -848,14 +916,28 @@ export class TukTukRush {
         this.ui.popup(CONFIG.zones[ev.theme].title, cx, this.gfx.height * 0.3, 'warn');
         return false;
       case 'passed':
-        this.obstaclesPassed++;
+        if (o.kind !== 'arch') this.obstaclesPassed++;
+        return false;
+      case 'crowdSplash':
+        if (Math.random() < CONFIG.events.songkran.splashChance) this.soak();
         return false;
       case 'hit':
         if (o.kind === 'ramp') {
           if (!this.stunts.airborne) this.stunts.jump();
           return false;
         }
+        if (o.kind === 'arch') {
+          this.arches++;
+          this.addCoins(CONFIG.events.songkran.archCoins);
+          this.soak();
+          this.ui.popup(`Sanuk! +${CONFIG.events.songkran.archCoins}`, cx, this.gfx.height * 0.36, 'big');
+          return false;
+        }
         if (o.hard) {
+          if (o.kind === 'elephant' && (this.invulnerable || this.useShield())) {
+            this.ui.popup('Phew! The elephant barely noticed.', cx, this.gfx.height * 0.4, 'power');
+            return false; // you squeeze past; nobody smashes an elephant
+          }
           if (this.invulnerable || this.useShield()) {
             this.obstacles.launch(o, o.x >= this.player.x ? 1 : -1);
             this.audio.play('smash');
@@ -863,7 +945,8 @@ export class TukTukRush {
             return false;
           }
           if (this.god) return false;
-          this.gameOver('crash', o.kind === 'cart' ? 'Hit a food cart!' : 'Crashed into roadworks!');
+          const titles = { cart: 'Hit a food cart!', elephant: "You can't out-honk an elephant!" };
+          this.gameOver('crash', titles[o.kind] || 'Crashed into roadworks!');
           return true;
         }
         if (this.invulnerable) { // nitro: splash through, no penalty
