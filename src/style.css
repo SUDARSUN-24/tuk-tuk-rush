@@ -452,3 +452,22 @@ html, body {
 @media (min-aspect-ratio: 1/1) { .missions { right: auto; width: min(400px, 38vw); } }
 @media (max-height: 480px) { .missions { display: none; } }
 .horn-btn.held { transform: translateY(3px) scale(0.93); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35), 0 0 0 6px rgba(255, 207, 46, 0.35); }
+
+/* ---------- power-ups ---------- */
+.power-row { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 6px; }
+.power-chip {
+  position: relative;
+  overflow: hidden;
+  padding: 4px 10px 7px;
+  border-radius: 10px;
+  background: rgba(20, 28, 45, 0.7);
+  font-size: 12px;
+  font-weight: 900;
+  letter-spacing: 0.05em;
+}
+.power-bar { position: absolute; left: 0; bottom: 0; height: 4px; width: 100%; background: currentColor; transition: width 0.1s linear; }
+.power-chip.boost { color: #ff9a3d; box-shadow: inset 0 0 0 2px #ff7a1a; animation: pulse 0.5s ease-in-out infinite; }
+.power-chip.magnet { color: #ff5a6a; }
+.power-chip.double { color: #ffd23f; }
+.power-chip.shield { color: #ffe27a; box-shadow: inset 0 0 0 2px #e3b23c; }
+.popup.power { font-size: 28px; color: #ffb020; }

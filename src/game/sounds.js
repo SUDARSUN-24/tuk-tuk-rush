@@ -121,6 +121,35 @@ export function registerSounds(audio) {
     }
   });
 
+  // Krating Daeng: can pop "pssht", then a rising jet whoosh.
+  audio.register('boost', (k) => {
+    noise(k, { filter: 'highpass', freq: 3000, dur: 0.18, gain: 0.25, attack: 0.002, q: 0.5 });
+    noise(k, { filter: 'bandpass', freq: 300, to: 2400, start: 0.1, dur: 0.9, gain: 0.3, attack: 0.05, q: 1.2 });
+    tone(k, { type: 'sawtooth', freq: 110, to: 330, start: 0.1, dur: 0.8, gain: 0.12, lowpass: 1500 });
+  });
+
+  // Amulet: a temple bell, a sine with a slightly detuned partner and a long tail.
+  audio.register('shield', (k) => {
+    tone(k, { type: 'sine', freq: 1046, dur: 1.4, gain: 0.18, attack: 0.003 });
+    tone(k, { type: 'sine', freq: 1046 * 2.01, dur: 0.8, gain: 0.07, attack: 0.003 });
+    tone(k, { type: 'sine', freq: 1046 * 2.76, dur: 0.4, gain: 0.04, attack: 0.003 });
+  });
+
+  audio.register('powerup', (k) => {
+    [523, 784, 1046, 1568].forEach((f, i) => tone(k, { type: 'triangle', freq: f, start: i * 0.05, dur: 0.18, gain: 0.12 }));
+  });
+
+  audio.register('smash', (k) => {
+    noise(k, { filter: 'lowpass', freq: 2400, to: 300, dur: 0.45, gain: 0.45, attack: 0.002, q: 0.6 });
+    tone(k, { type: 'sine', freq: 160, to: 50, dur: 0.3, gain: 0.4, attack: 0.002 });
+    noise(k, { filter: 'bandpass', freq: 4000, to: 2500, start: 0.03, dur: 0.2, gain: 0.15, q: 3 });
+  });
+
+  // Tyres: a short squeal (bandpassed noise with a falling pitch).
+  audio.register('brake', (k) => {
+    noise(k, { filter: 'bandpass', freq: 2600, to: 1500, dur: 0.45, gain: 0.12, attack: 0.02, q: 6 });
+  });
+
   audio.register('tick', (k) => {
     tone(k, { type: 'square', freq: 1000, dur: 0.05, gain: 0.05, lowpass: 3000 });
   });

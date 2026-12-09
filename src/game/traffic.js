@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { random } from '../core/rng.js';
 import { CONFIG, laneX } from './config.js';
 import { ball, box, tiltedBox, cylinder, wheel, blobShadow, merge, sharedMaterial } from './geometry.js';
 import { Pool } from '../core/pool.js';
@@ -189,7 +190,7 @@ export class Traffic {
   }
 
   rowGap(profile) {
-    return profile.gap * (0.9 + Math.random() * 0.35);
+    return profile.gap * (0.9 + random() * 0.35);
   }
 
   /**
@@ -201,24 +202,24 @@ export class Traffic {
     this.backZ = Math.min(this.backZ, z);
     const lanesCount = CONFIG.lanes.count;
     let blocked = [];
-    if (Math.random() < profile.two) {
-      const shift = Math.floor(Math.random() * 3) - 1;
+    if (random() < profile.two) {
+      const shift = Math.floor(random() * 3) - 1;
       const open = Math.max(0, Math.min(lanesCount - 1, this.lastOpen + shift));
       this.lastOpen = open;
       blocked = [0, 1, 2].filter((l) => l !== open);
     } else {
-      blocked = [Math.floor(Math.random() * lanesCount)];
-      if (blocked[0] === this.lastOpen) this.lastOpen = (blocked[0] + 1 + Math.floor(Math.random() * 2)) % lanesCount;
+      blocked = [Math.floor(random() * lanesCount)];
+      if (blocked[0] === this.lastOpen) this.lastOpen = (blocked[0] + 1 + Math.floor(random() * 2)) % lanesCount;
     }
 
     for (const lane of blocked) {
       if (avoid && avoid(lane, z)) continue;
-      const r = Math.random();
+      const r = random();
       let kind = 'car';
       if (r < profile.moto) kind = 'moto';
       else if (r < profile.moto + profile.bus) kind = 'bus';
       else if (r < profile.moto + profile.bus + profile.van) kind = 'van';
-      this.spawnCar(lane, z + (Math.random() * 2 - 1), kind, profile);
+      this.spawnCar(lane, z + (random() * 2 - 1), kind, profile);
     }
   }
 
@@ -226,7 +227,7 @@ export class Traffic {
     const dims = V[kind];
     const geos = this.geos[kind];
     const car = this.pool.acquire();
-    car.mesh.geometry = geos[Math.floor(Math.random() * geos.length)];
+    car.mesh.geometry = geos[Math.floor(random() * geos.length)];
     car.kind = kind;
     car.lane = lane;
     car.fromLane = lane;
@@ -239,13 +240,15 @@ export class Traffic {
     car.scored = false;
     car.passed = false;
     car.state = 'cruise';
+    car.flying = false;
+    car.mesh.rotation.set(0, 0, 0);
     car.timer = 0;
     car.progress = 0;
     car.honked = false;
     // Lane-change plan: decided once at spawn. Motorbikes weave more and up to twice.
     const chance = profile ? (kind === 'moto' ? Math.min(1, profile.change * 2) : profile.change) : 0;
-    car.changesLeft = Math.random() < chance ? (kind === 'moto' ? 2 : 1) : 0;
-    car.planZ = car.changesLeft ? -115 + Math.random() * 45 : null;
+    car.changesLeft = random() < chance ? (kind === 'moto' ? 2 : 1) : 0;
+    car.planZ = car.changesLeft ? -115 + random() * 45 : null;
     const bx = dims.width / 2 - (kind === 'moto' ? 0.02 : 0.12);
     const by = kind === 'bus' ? 1.0 : kind === 'moto' ? 0.82 : 0.78;
     car.left.position.set(-bx, by, dims.length / 2 + 0.05);
@@ -253,7 +256,6 @@ export class Traffic {
     car.left.visible = false;
     car.right.visible = false;
     car.mesh.position.set(car.x, 0, z);
-    car.mesh.rotation.y = 0;
     car.mesh.visible = true;
     return car;
   }
@@ -273,10 +275,26 @@ export class Traffic {
     return car.z < -(Math.max(relSpeed, 1) * (signal + shift + LC.reaction) + 6);
   }
 
+  /**
+   * Knock a vehicle flying (nitro smash or an amulet save). It tumbles up and away and
+   * no longer counts for collisions or the AI.
+   */
+  launch(car, side) {
+    car.flying = true;
+    car.state = 'flying';
+    car.vy = 7 + random() * 3;
+    car.vx = side * (5 + random() * 4);
+    car.vz = -(14 + random() * 6); // thrown forward, away from the tuk-tuk
+    car.spin = (random() < 0.5 ? -1 : 1) * (4 + random() * 4);
+    car.y = 0;
+    car.left.visible = false;
+    car.right.visible = false;
+  }
+
   /** Is there room in `lane` next to `car`? Vehicles mid-shift block both of their lanes. */
   laneFree(car, lane) {
     for (const o of this.pool.active) {
-      if (o === car) continue;
+      if (o === car || o.flying) continue;
       const inLane = o.lane === lane || (o.state === 'shift' && o.fromLane === lane);
       if (inLane && Math.abs(o.z - car.z) < (o.length + car.length) / 2 + LC.clearance) return false;
     }
@@ -286,7 +304,7 @@ export class Traffic {
   /** Alone in its row: then a lane change can block at most 2 lanes, never all 3. */
   aloneInRow(car) {
     for (const o of this.pool.active) {
-      if (o !== car && Math.abs(o.z - car.z) < (o.length + car.length) / 2 + LC.clearance) return false;
+      if (o !== car && !o.flying && Math.abs(o.z - car.z) < (o.length + car.length) / 2 + LC.clearance) return false;
     }
     return true;
   }
@@ -294,7 +312,7 @@ export class Traffic {
   /** Pick a free adjacent lane and start signalling. Returns true if it started. */
   startChange(car, avoid, signal, needAlone) {
     if (needAlone && !this.aloneInRow(car)) return false;
-    const dirs = Math.random() < 0.5 ? [-1, 1] : [1, -1];
+    const dirs = random() < 0.5 ? [-1, 1] : [1, -1];
     for (const d of dirs) {
       const lane = car.lane + d;
       if (lane < 0 || lane >= CONFIG.lanes.count) continue;
@@ -334,7 +352,7 @@ export class Traffic {
         if (!this.farEnough(car, relSpeed, signal, shift)) { car.planZ = null; break; } // too late: forget it
         if (this.startChange(car, avoid, signal, true)) {
           car.changesLeft--;
-          car.planZ = car.changesLeft > 0 ? car.z + 20 + Math.random() * 15 : null;
+          car.planZ = car.changesLeft > 0 ? car.z + 20 + random() * 15 : null;
         } else {
           car.planZ += 6; // blocked: look again a little later
         }
@@ -380,6 +398,17 @@ export class Traffic {
     for (let i = cars.length - 1; i >= 0; i--) {
       const car = cars[i];
       car.z += relSpeed * dt;
+      if (car.flying) {
+        car.vy -= 22 * dt;
+        car.y += car.vy * dt;
+        car.x += car.vx * dt;
+        car.z += car.vz * dt;
+        car.mesh.position.set(car.x, car.y, car.z);
+        car.mesh.rotation.x += car.spin * dt;
+        car.mesh.rotation.z += car.spin * 0.7 * dt;
+        if (car.y < -6 || car.z < T.spawnZ - 20) this.pool.release(car);
+        continue;
+      }
       if (spawning) this.think(car, dt, relSpeed, avoid);
       car.mesh.position.set(car.x, 0, car.z);
       if (car.z - car.length / 2 > T.despawnZ) this.pool.release(car);

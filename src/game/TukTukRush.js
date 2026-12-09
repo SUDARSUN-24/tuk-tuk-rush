@@ -13,6 +13,8 @@ import { registerSounds } from './sounds.js';
 import { Garage } from './garage.js';
 import { Obstacles } from './obstacles.js';
 import { Missions } from './missions.js';
+import { Pickups } from './pickups.js';
+import { random } from '../core/rng.js';
 import { DEBUG } from '../core/debug.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -47,8 +49,10 @@ export class TukTukRush {
     this.obstacles = new Obstacles(scene);
     this.delivery.obstacles = this.obstacles; // markers never land on an obstacle
     this.missions = new Missions(save);
-    // Traffic asks this before placing a car, so cars never sit on a delivery marker.
-    this.avoid = (lane, z) => this.delivery.avoidLane(lane, z, this.speed, this.relSpeed);
+    this.pickups = new Pickups(scene);
+    // Traffic asks this before placing a car (or moving into a lane): never onto a
+    // delivery marker, a coin trail or a power-up.
+    this.avoid = (lane, z) => this.delivery.avoidLane(lane, z, this.speed, this.relSpeed) || this.pickups.blocks(lane, z);
     this.rig = new CameraRig(gfx.camera);
     gfx.onResize((w, h) => this.rig.resize(w, h));
     this.particles = new Particles(scene);
@@ -120,7 +124,7 @@ export class TukTukRush {
     input.on('left', () => side(-1));
     input.on('right', () => side(1));
     input.on('up', common);
-    input.on('down', common);
+    input.on('down', () => { if (!common() && this.state === 'playing') this.brake(); });
     input.on('tap', common);
     input.on('confirm', () => {
       if (this.state === 'garage') this.garage.primary();
@@ -203,6 +207,7 @@ export class TukTukRush {
     this.traffic.reset();
     this.delivery.reset();
     this.obstacles.reset();
+    this.pickups.reset();
     this.particles.clear();
     this.player.reset();
     this.dayTimeOverride = null;
@@ -301,6 +306,74 @@ export class TukTukRush {
     this.missionTimer = 0;
     this.destination = '';
     this.coinFraction = 0; // Golden Garuda's +20 % builds up here until it makes a whole coin
+    // Power-ups: seconds left (shield is a single charge). grace = invulnerable after nitro/amulet.
+    this.powers = { boost: 0, magnet: 0, double: 0, shield: false, grace: 0 };
+    this.boostMul = 1; // eased speed multiplier while the nitro runs
+    this.brakeMul = 1;
+    this.brakeTimer = 0;
+    this.brakeCooldown = 0;
+    this.smashes = 0;
+    this.flameTimer = 0;
+  }
+
+  get invulnerable() { return this.powers.boost > 0 || this.powers.grace > 0; }
+
+  /** Brake (swipe down, S, Down arrow): a short slowdown. */
+  brake() {
+    const B = CONFIG.brake;
+    if (this.brakeCooldown > 0) return;
+    this.brakeTimer = B.seconds;
+    this.brakeCooldown = B.seconds + B.cooldown;
+    this.audio.play('brake');
+    for (const s of [-1, 1]) {
+      this.particles.burst(this.player.x + s * 0.62, 0.2, 0.9, 4, { speed: 1, up: 1, life: 0.6, size: 0.25, grow: 0.6, color: '#d6d2ca' });
+    }
+  }
+
+  activatePower(kind, x, z) {
+    const W = CONFIG.powers;
+    const U = this.upgradeBonus || {};
+    const label = { boost: 'KRATING DAENG!', shield: 'Lucky amulet!', magnet: 'Coin magnet!', double: 'Double coins!' }[kind];
+    if (kind === 'boost') {
+      this.powers.boost = W.boost.seconds + (U.boost || 0);
+      this.audio.play('boost');
+      this.rig.addShake(0.3);
+    } else if (kind === 'shield') {
+      this.powers.shield = true;
+      this.audio.play('shield');
+    } else {
+      this.powers[kind] = W[kind].seconds + (U[kind] || 0);
+      this.audio.play('powerup');
+    }
+    this.pickupsTaken = (this.pickupsTaken || 0) + 1;
+    const p = this.toScreen(x, 2.2, z);
+    this.ui.popup(label, p.x, p.y, 'power');
+    this.particles.burst(this.player.x, 1.4, -0.5, 20, { speed: 4, up: 4, gravity: 8, life: 0.8, size: 0.12, color: kind === 'boost' ? '#ff7a1a' : '#ffe27a' });
+  }
+
+  /** Nitro or amulet: the vehicle you hit goes flying instead of ending the run. */
+  smashCar(car) {
+    const side = car.x === this.player.x ? (random() < 0.5 ? -1 : 1) : Math.sign(car.x - this.player.x);
+    this.traffic.launch(car, side);
+    this.smashes++;
+    this.addCoins(CONFIG.powers.boost.smashCoins);
+    this.audio.play('smash');
+    this.rig.addShake(0.45);
+    this.buzz(30);
+    this.particles.burst(car.x, 1, car.z + car.length / 2, 18, { speed: 6, up: 5, gravity: 14, life: 0.6, size: 0.12, color: '#ffb02e' });
+    const p = this.toScreen(car.x, 2.5, car.z);
+    this.ui.popup(`SMASH! +${CONFIG.powers.boost.smashCoins}`, p.x, p.y, 'combo');
+  }
+
+  /** A crash the amulet absorbs. Returns true if it did. */
+  useShield() {
+    if (!this.powers.shield) return false;
+    this.powers.shield = false;
+    this.powers.grace = CONFIG.powers.shield.grace;
+    this.audio.play('shield');
+    this.particles.burst(this.player.x, 1.3, 0, 30, { speed: 5, up: 4, gravity: 6, life: 0.9, size: 0.14, color: '#ffd75e' });
+    this.ui.popup('The amulet saved you!', this.gfx.width / 2, this.gfx.height * 0.4, 'power');
+    return true;
   }
 
   get district() { return CONFIG.districts[this.districtIndex]; }
@@ -341,6 +414,7 @@ export class TukTukRush {
     this.traffic.reset();
     this.delivery.reset();
     this.obstacles.reset();
+    this.pickups.reset();
     this.missions.startRun();
     this.speed = CONFIG.speed.start;
     this.traffic.prepopulate(this.trafficProfile(), this.avoid);
@@ -380,6 +454,8 @@ export class TukTukRush {
 
   gameOver(reason, title = null) {
     this.state = 'over';
+    this.player.object.visible = true; // in case it was blinking
+    this.hud.setPowers(null);
     this.overReason = reason;
     this.platform.gameplayStop();
     if (reason === 'crash') {
@@ -470,6 +546,7 @@ export class TukTukRush {
     if (this.state !== 'playing') {
       this.traffic.update(dt, this.speed, 0, false);
       this.obstacles.update(dt, this.speed, this.traffic, this.district, this.player, false);
+      this.pickups.update(dt, this.time, this.state === 'over' ? this.speed : 0, this.speed, this.traffic, this.player, { spawning: false });
     }
     this.player.update(dt, this.time, sf);
     this.rig.update(realDt, this.player.x, sf);
@@ -502,27 +579,38 @@ export class TukTukRush {
     this.particles.update(dt, Math.max(0, this.speed));
 
     const S = CONFIG.effects.speedLinesFrom;
-    const lines = this.state === 'playing' ? clamp01((sf - S) / (1 - S)) + (this.slowTimer > 0 ? 0.4 : 0) : 0;
+    const nitro = this.state === 'playing' && this.powers.boost > 0;
+    const lines = this.state === 'playing' ? clamp01((sf - S) / (1 - S)) + (this.slowTimer > 0 ? 0.4 : 0) + (nitro ? 0.8 : 0) : 0;
     this.speedLines.update(dt, Math.max(0, this.speed), clamp01(lines));
 
     const idle = this.state === 'start' || this.state === 'garage';
-    this.audio.setLoop('engine', { speed: idle ? 0.1 : sf, on: this.state === 'playing' || idle });
+    this.audio.setLoop('engine', { speed: idle ? 0.1 : sf + (this.boostMul - 1) * 0.8, on: this.state === 'playing' || idle });
   }
 
   updatePlaying(dt) {
     this.elapsed += dt;
     const S = CONFIG.speed;
     this.speedPenalty *= Math.exp(-1.5 * dt); // puddle slowdown wears off
-    this.speed = Math.min(S.max, S.start + S.rampPerSecond * this.elapsed) * (1 - this.speedPenalty);
+    this.updatePowers(dt);
+    this.speed = Math.min(S.max, S.start + S.rampPerSecond * this.elapsed) * (1 - this.speedPenalty) * this.boostMul * this.brakeMul;
     this.distance += this.speed * dt;
 
     if (this.distance - this.districtStart >= this.district.length) this.enterDistrict(this.districtIndex + 1);
     this.traffic.update(dt, this.relSpeed, this.trafficProfile(), true, this.avoid);
 
     const hit = checkTraffic(this.player, this.traffic.cars, this.nearMisses);
-    if (hit && !this.god) {
-      this.gameOver('crash');
-      return;
+    if (hit) {
+      if (this.invulnerable) this.smashCar(hit);
+      else if (this.useShield()) this.smashCar(hit);
+      else if (!this.god) {
+        this.gameOver('crash');
+        return;
+      }
+    }
+
+    for (const ev of this.pickups.update(dt, this.time, this.relSpeed, this.speed, this.traffic, this.player, { magnet: this.powers.magnet > 0 })) {
+      if (ev.type === 'coin') this.addCoins(this.powers.double > 0 ? 2 : 1);
+      else this.activatePower(ev.kind, ev.x, ev.z);
     }
     for (const car of this.nearMisses) this.onNearMiss(car);
 
@@ -615,9 +703,19 @@ export class TukTukRush {
         return false;
       case 'hit':
         if (o.hard) {
+          if (this.invulnerable || this.useShield()) {
+            this.obstacles.launch(o, o.x >= this.player.x ? 1 : -1);
+            this.audio.play('smash');
+            this.rig.addShake(0.4);
+            return false;
+          }
           if (this.god) return false;
           this.gameOver('crash', o.kind === 'cart' ? 'Hit a food cart!' : 'Crashed into roadworks!');
           return true;
+        }
+        if (this.invulnerable) { // nitro: splash through, no penalty
+          if (o.kind === 'puddle') this.audio.play('splash');
+          return false;
         }
         this.combo = 0;
         if (o.kind === 'puddle') {
@@ -637,6 +735,40 @@ export class TukTukRush {
         return false;
     }
     return false;
+  }
+
+  /** Power-up timers, nitro speed and flames, brake easing. */
+  updatePowers(dt) {
+    const pw = this.powers;
+    for (const k of ['boost', 'magnet', 'double', 'grace']) {
+      if (pw[k] > 0) {
+        const before = pw[k];
+        pw[k] = Math.max(0, pw[k] - dt);
+        if (k === 'boost' && before > 0 && pw[k] === 0) pw.grace = Math.max(pw.grace, CONFIG.powers.boost.grace);
+      }
+    }
+    const boostTarget = pw.boost > 0 ? CONFIG.powers.boost.speed : 1;
+    this.boostMul += (boostTarget - this.boostMul) * (1 - Math.exp(-4 * dt));
+    this.brakeTimer = Math.max(0, this.brakeTimer - dt);
+    this.brakeCooldown = Math.max(0, this.brakeCooldown - dt);
+    const brakeTarget = this.brakeTimer > 0 ? 1 - CONFIG.brake.strength : 1;
+    this.brakeMul += (brakeTarget - this.brakeMul) * (1 - Math.exp(-(this.brakeTimer > 0 ? 9 : 4) * dt));
+
+    if (pw.boost > 0) {
+      this.rig.kickFov(9);
+      this.obstacles.honk(); // nitro roar: dogs ahead scramble off the road
+      this.flameTimer -= dt;
+      if (this.flameTimer <= 0) {
+        this.flameTimer = 0.025;
+        const e = this.player.exhaustPosition(tmpVec);
+        this.particles.spawn(e.x, e.y, e.z, (Math.random() - 0.5) * 0.8, 0.4, 3, {
+          life: 0.35, size: 0.22, grow: -0.4, color: Math.random() < 0.5 ? '#ff7a1a' : '#ffd23f',
+        });
+      }
+    }
+    // Blink while invulnerable after the nitro or an amulet save.
+    this.player.object.visible = !(pw.grace > 0 && Math.floor(pw.grace * 12) % 2 === 0);
+    this.hud.setPowers(pw);
   }
 
   onMissionDone(m) {

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { random } from '../core/rng.js';
 import { CONFIG, laneX } from './config.js';
 
 const D = CONFIG.delivery;
@@ -102,7 +103,7 @@ export class Delivery {
   }
 
   trySpawn(marker, cars, worldSpeed, relSpeed) {
-    const start = Math.floor(Math.random() * CONFIG.lanes.count);
+    const start = Math.floor(random() * CONFIG.lanes.count);
     for (let i = 0; i < CONFIG.lanes.count; i++) {
       const lane = (start + i) % CONFIG.lanes.count;
       if (this.laneIsSafe(lane, cars, worldSpeed, relSpeed)) {

@@ -66,6 +66,17 @@ export class Hud {
     this.distance = el('span', '', '0 m');
     distChip.append(this.distance);
     stats.append(coinChip, this.timerChip, distChip);
+    // Active power-ups: a chip each with a draining bar.
+    this.powerRow = el('div', 'power-row');
+    this.powerChips = {};
+    for (const [key, label] of [['boost', 'NITRO'], ['magnet', 'MAGNET'], ['double', 'x2 COINS'], ['shield', 'AMULET']]) {
+      const chip = el('div', `power-chip ${key}`);
+      const bar = el('div', 'power-bar');
+      chip.append(el('span', '', label), bar);
+      chip.hidden = true;
+      this.powerRow.append(chip);
+      this.powerChips[key] = { chip, bar, last: -1 };
+    }
     this.order = el('div', 'order text-shadow');
     this.order.hidden = true;
     row.append(stats);
@@ -104,7 +115,7 @@ export class Hud {
     this.toast = el('div', 'mission-toast');
     this.toast.hidden = true;
     this.toast.addEventListener('animationend', () => { this.toast.hidden = true; });
-    hud.append(row, districtBar, this.order, this.banner, this.hornBtn, this.toast);
+    hud.append(row, this.powerRow, districtBar, this.order, this.banner, this.hornBtn, this.toast);
     ui.addScreen('hud', hud);
 
     // ---------- pause ----------
@@ -213,6 +224,20 @@ export class Hud {
     this.toast.style.animation = 'none';
     void this.toast.offsetWidth;
     this.toast.style.animation = '';
+  }
+
+  /** pw = { boost, magnet, double (seconds left), shield (bool) } or null to hide all. */
+  setPowers(pw) {
+    const max = { boost: 6, magnet: 12, double: 14 };
+    for (const [key, c] of Object.entries(this.powerChips)) {
+      const v = !pw ? 0 : key === 'shield' ? (pw.shield ? 1 : 0) : pw[key];
+      const shown = v > 0;
+      if (c.chip.hidden === shown) c.chip.hidden = !shown;
+      if (shown && key !== 'shield') {
+        const pct = Math.round(Math.min(1, v / max[key]) * 50) * 2; // 2 % steps: few DOM writes
+        if (pct !== c.last) { c.last = pct; c.bar.style.width = `${pct}%`; }
+      }
+    }
   }
 
   hornHeld(on) {

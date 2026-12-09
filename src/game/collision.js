@@ -35,7 +35,7 @@ export function armNearMisses(fromLane, player, cars, relSpeed) {
 export function checkTraffic(player, cars, nearMisses) {
   nearMisses.length = 0;
   for (const car of cars) {
-    if (car.passed) continue;
+    if (car.passed || car.flying) continue;
     if (overlaps(player.x, 0, player.width, player.length, car.mesh.position.x, car.z, car.width, car.length)) {
       return car;
     }

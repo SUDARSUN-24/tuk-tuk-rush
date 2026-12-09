@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { random } from '../core/rng.js';
 import { CONFIG, laneX } from './config.js';
 import { ball, box, cylinder, tiltedBox, blobShadow, merge, paint, sharedMaterial } from './geometry.js';
 import { overlaps } from './collision.js';
@@ -133,7 +134,7 @@ export class Obstacles {
     o.kind = kind;
     o.mesh.geometry = this.geos[kind];
     o.lane = lane;
-    o.x = laneX(lane) + (kind === 'dog' ? (Math.random() - 0.5) * 0.8 : 0);
+    o.x = laneX(lane) + (kind === 'dog' ? (random() - 0.5) * 0.8 : 0);
     o.z = z;
     o.width = k.width;
     o.length = k.length;
@@ -141,9 +142,10 @@ export class Obstacles {
     o.hit = false;
     o.passed = false;
     o.fleeing = false;
+    o.flying = false;
     o.t = 0;
     o.mesh.position.set(o.x, 0, z);
-    o.mesh.rotation.set(0, kind === 'dog' ? (Math.random() < 0.5 ? 0 : Math.PI) : 0, 0);
+    o.mesh.rotation.set(0, kind === 'dog' ? (random() < 0.5 ? 0 : Math.PI) : 0, 0);
     o.mesh.visible = true;
   }
 
@@ -151,15 +153,25 @@ export class Obstacles {
   spawnRow(mix) {
     const lanes = CONFIG.lanes.count;
     let blocked;
-    if (Math.random() < O.twoChance) {
-      const open = Math.max(0, Math.min(lanes - 1, this.lastOpen + Math.floor(Math.random() * 3) - 1));
+    if (random() < O.twoChance) {
+      const open = Math.max(0, Math.min(lanes - 1, this.lastOpen + Math.floor(random() * 3) - 1));
       this.lastOpen = open;
       blocked = [0, 1, 2].filter((l) => l !== open);
     } else {
-      blocked = [Math.floor(Math.random() * lanes)];
-      if (blocked[0] === this.lastOpen) this.lastOpen = (blocked[0] + 1 + Math.floor(Math.random() * 2)) % lanes;
+      blocked = [Math.floor(random() * lanes)];
+      if (blocked[0] === this.lastOpen) this.lastOpen = (blocked[0] + 1 + Math.floor(random() * 2)) % lanes;
     }
     for (const lane of blocked) this.spawn(pick(mix), lane, T.spawnZ);
+  }
+
+  /** Smashed on nitro (or by an amulet save): it tumbles away. Dogs are never hit: they flee. */
+  launch(o, side) {
+    if (o.kind === 'dog') { this.flee(o); return; }
+    o.flying = true;
+    o.vy = 6 + random() * 3;
+    o.vx = side * (4 + random() * 3);
+    o.vz = -12;
+    o.spin = 6;
   }
 
   /** Horn: every sleeping dog within reach wakes and trots off the road. Returns how many. */
@@ -192,6 +204,17 @@ export class Obstacles {
     for (let i = items.length - 1; i >= 0; i--) {
       const o = items[i];
       o.z += worldSpeed * dt;
+      if (o.flying) {
+        o.vy -= 22 * dt;
+        o.x += o.vx * dt;
+        o.z += o.vz * dt;
+        o.mesh.position.y += o.vy * dt;
+        o.mesh.rotation.x += o.spin * dt;
+        o.mesh.position.x = o.x;
+        o.mesh.position.z = o.z;
+        if (o.mesh.position.y < -6) this.pool.release(o);
+        continue;
+      }
       if (o.fleeing) {
         o.t += dt;
         o.x += o.fleeDir * 5 * dt;
@@ -218,7 +241,7 @@ export class Obstacles {
         this.untilZone -= worldSpeed * dt;
         if (this.untilZone <= 0 && district.zones?.length) {
           this.state = 'clearing';
-          this.theme = district.zones[Math.floor(Math.random() * district.zones.length)];
+          this.theme = district.zones[Math.floor(random() * district.zones.length)];
           this.rowsLeft = district.zoneRows || 4;
           traffic.paused = true; // stop new traffic so a gap opens behind the last car
         }
@@ -242,7 +265,7 @@ export class Obstacles {
           this.untilRow = Math.max(O.rowSpacing, worldSpeed * 0.9);
           if (this.rowsLeft <= 0) {
             this.state = 'idle';
-            this.untilZone = O.every[0] + Math.random() * (O.every[1] - O.every[0]);
+            this.untilZone = O.every[0] + random() * (O.every[1] - O.every[0]);
             traffic.resume(12); // new cars start behind the last row: slower, they never catch it
           }
         }
@@ -253,7 +276,7 @@ export class Obstacles {
 }
 
 function pick(mix) {
-  let r = Math.random() * Object.values(mix).reduce((a, b) => a + b, 0);
+  let r = random() * Object.values(mix).reduce((a, b) => a + b, 0);
   for (const [k, w] of Object.entries(mix)) {
     r -= w;
     if (r <= 0) return k;

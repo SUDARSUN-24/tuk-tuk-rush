@@ -193,6 +193,28 @@ export const CONFIG = {
     clearance: 7, // metres of free space needed around the target spot
   },
 
+  /** Coin trails and power-ups floating above the lanes (they move with traffic). */
+  pickups: {
+    firstTrailAt: 120, // metres into a run
+    trailEvery: [110, 190], // metres between coin trails
+    trailCoins: [5, 8],
+    coinSpacing: 3,
+    powerEvery: [320, 480], // metres between power-ups
+    powerMix: { boost: 0.3, shield: 0.25, magnet: 0.25, double: 0.2 },
+    magnetReach: 30, // metres ahead the magnet pulls coins from
+  },
+
+  /** What the power-ups do. Garage upgrades add to the durations. */
+  powers: {
+    boost: { seconds: 4, speed: 1.5, smashCoins: 3, grace: 1.0 }, // Krating Daeng nitro
+    shield: { grace: 1.5 }, // amulet: invulnerable for this long after it saves you
+    magnet: { seconds: 8 },
+    double: { seconds: 10 },
+  },
+
+  /** Brake: swipe down / S / Down arrow. A short slowdown, then back to speed. */
+  brake: { seconds: 0.9, strength: 0.4, cooldown: 0.3 },
+
   horn: {
     cooldown: 1.6, // seconds
     reach: 60, // metres: cars further ahead don't hear it
