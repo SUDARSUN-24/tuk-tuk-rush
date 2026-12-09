@@ -23,6 +23,7 @@ import { createLeaderboard, todayUTC } from '../core/leaderboard.js';
 import { Ghost } from './ghost.js';
 import { LeaderboardScreen } from './leaderboardScreen.js';
 import { makeScoreCard } from './scoreCard.js';
+import { Tips } from './tips.js';
 import { DEBUG } from '../core/debug.js';
 
 const clamp01 = (v) => Math.max(0, Math.min(1, v));
@@ -113,6 +114,7 @@ export class TukTukRush {
       onClose: () => this.closeLeaderboard(),
       onNameSaved: (name, msg) => this.onNameSaved(msg),
     });
+    this.tips = new Tips(save, this.hud);
     this.hud.attachNameBox(this.lbScreen.buildNameBox('over-name'));
     this.hud.setMuted(audio.isMuted());
     this.hud.setRadio(CONFIG.radio.stations[this.radioIndex]);
@@ -632,6 +634,7 @@ export class TukTukRush {
     this.hud.showHud();
     this.hud.setStuntPrompt(null);
     this.hud.setChase(null);
+    this.tips.startRun();
     this.hud.showDistrict(this.district, 0, CONFIG.districts.length, this.daily ? `Daily challenge ${this.daily}: same road for everyone` : 'Sawasdee! Drive safe.');
     this.hud.setDaily(Boolean(this.daily));
     // Race your best run (the daily challenge has its own ghost, for today only).
@@ -678,6 +681,7 @@ export class TukTukRush {
     this.hud.setPowers(null);
     this.hud.setStuntPrompt(null);
     this.hud.setChase(null);
+    this.tips.stop();
     this.hud.hideHaggle();
     this.hud.setRidePrompt(null);
     this.passengers.reset();
@@ -759,6 +763,8 @@ export class TukTukRush {
     if (this.crashSlow > 0) {
       this.crashSlow -= realDt;
       this.timeScale = CONFIG.crashCam.slowScale;
+    } else if (this.state === 'playing' && this.tips.update(realDt, this)) {
+      this.timeScale = CONFIG.tips.slowScale; // a new coach tip: slow down so it can be read
     } else if (this.state === 'playing' && this.passengers.haggle) {
       // Haggling: the world nearly stops while the needle sweeps (real time).
       this.passengers.updateHaggle(realDt);

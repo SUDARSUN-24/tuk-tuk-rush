@@ -161,11 +161,13 @@ export class Hud {
     this.flashEl.addEventListener('animationend', () => { this.flashEl.hidden = true; });
     this.ghostChip = el('div', 'ghost-chip');
     this.ghostChip.hidden = true;
+    this.tipEl = el('div', 'coach-tip');
+    this.tipEl.hidden = true;
     this.toast = el('div', 'mission-toast');
     this.toast.hidden = true;
     this.toast.addEventListener('animationend', () => { this.toast.hidden = true; });
     districtBar.append(this.ghostChip);
-    hud.append(row, this.powerRow, districtBar, this.order, this.banner, this.stuntPrompt, this.chaseChip, this.hornBtn, this.toast, this.haggle, this.ridePrompt, this.flashEl, this.splashEl, this.boltEl);
+    hud.append(row, this.powerRow, districtBar, this.order, this.banner, this.stuntPrompt, this.chaseChip, this.hornBtn, this.toast, this.haggle, this.ridePrompt, this.flashEl, this.splashEl, this.boltEl, this.tipEl);
     ui.addScreen('hud', hud);
 
     // ---------- pause ----------
@@ -389,6 +391,12 @@ export class Hud {
     this.flashEl.style.animation = 'none';
     void this.flashEl.offsetWidth;
     this.flashEl.style.animation = '';
+  }
+
+  /** Coach tip (tutorial) text, or null to hide. */
+  setTip(text) {
+    this.tipEl.hidden = !text;
+    if (text) this.tipEl.textContent = text;
   }
 
   setStuntPrompt(text) {

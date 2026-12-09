@@ -434,6 +434,9 @@ export const CONFIG = {
     volume: 0.55, // relative to sound effects
   },
 
+  /** Coach tips (tutorial): each shows once, the first time it matters. */
+  tips: { seconds: 4.5, slowSeconds: 1.2, slowScale: 0.4, gap: 2.5 },
+
   /** Crash cam: slow motion from a low side angle, then the results. */
   crashCam: { slowScale: 0.25, slowSeconds: 1.0, side: 4.4, height: 1.7, back: 2.4, blend: 5 },
 
