@@ -1,14 +1,16 @@
 import * as THREE from 'three';
 import { CONFIG, laneX } from './config.js';
-import { box, wheel, blobShadow, merge, sharedMaterial } from './geometry.js';
+import { ball, box, tiltedBox, cylinder, wheel, blobShadow, merge, sharedMaterial } from './geometry.js';
 import { Pool } from '../core/pool.js';
 
 const T = CONFIG.traffic;
 const V = CONFIG.vehicles;
+const LC = CONFIG.laneChange;
+const H = CONFIG.horn;
 // Bangkok taxi pink and green-yellow, plus everyday car colours.
 const CAR_PAINTS = ['#ff4fa3', '#9bd13f', '#e63946', '#f1f1ea', '#3a86ff', '#ffb703'];
 const VAN_PAINTS = ['#f1f1ea', '#2a9d8f', '#fb8500'];
-
+const MOTO_PAINTS = ['#e63946', '#3a86ff', '#2a2d33', '#9bd13f'];
 const TAXI_PAINTS = new Set(['#ff4fa3', '#9bd13f']);
 
 /** Back end shared by every vehicle: bumper, number plate, glowing tail lights. */
@@ -56,21 +58,111 @@ function buildVan(paint) {
   return merge(parts);
 }
 
-const lerp = (a, b, t) => a + (b - a) * t;
+/** Songthaew: a pickup truck with a roofed bed and two benches, a Thai shared taxi. */
+function buildSongthaew() {
+  const { width: w, length: l } = V.van;
+  const blue = '#2f6fb5';
+  const bedZ = 0.8;
+  const bedL = 3.4;
+  const parts = [
+    blobShadow(w + 0.3, l + 0.4),
+    box(w, 0.55, l, 0, 0.62, 0, blue),
+    box(w * 0.95, 0.85, 1.5, 0, 1.3, -l / 2 + 0.85, blue), // cab
+    box(w * 0.9, 0.42, 0.05, 0, 1.45, -l / 2 + 1.61, '#2f3a48'), // cab back window
+    box(w, 0.1, bedL + 0.2, 0, 2.12, bedZ, '#f1f1ea'), // bed roof
+    box(w * 0.5, 0.16, 0.05, 0, 2.27, bedZ + bedL / 2, '#fff6d6', 0.8), // route sign
+    box(0.06, 0.45, bedL, -w / 2 + 0.03, 1.12, bedZ, blue), // bed sides
+    box(0.06, 0.45, bedL, w / 2 - 0.03, 1.12, bedZ, blue),
+    box(0.38, 0.1, bedL - 0.3, -w / 2 + 0.3, 1.02, bedZ, '#8a5a2b'), // benches
+    box(0.38, 0.1, bedL - 0.3, w / 2 - 0.3, 1.02, bedZ, '#8a5a2b'),
+    box(w * 0.8, 0.07, 0.35, 0, 0.42, l / 2 + 0.17, '#555a62'), // rear step
+    ball(0.15, -0.55, 1.5, bedZ + 0.6, '#d9a77a'), // two passengers
+    ball(0.16, -0.55, 1.55, bedZ + 0.62, '#1e1610'),
+    box(0.36, 0.45, 0.3, -0.55, 1.2, bedZ + 0.6, '#f2c14e'),
+    ball(0.15, 0.55, 1.5, bedZ - 0.5, '#e0b08a'),
+    box(0.36, 0.45, 0.3, 0.55, 1.2, bedZ - 0.5, '#4fb0c6'),
+  ];
+  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    parts.push(cylinder(0.04, 0.04, 0.9, x * (w / 2 - 0.05), 1.65, bedZ + z * (bedL / 2 - 0.05), '#d9dde2', 5));
+  }
+  rear(parts, w, l, 0.7);
+  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    parts.push(wheel(0.36, 0.26, x * (w / 2 - 0.08), 0.36, z * (l / 2 - 0.9)));
+  }
+  return merge(parts);
+}
+
+/** Red-and-cream Bangkok city bus. Long: it blocks its lane for a while. */
+function buildBus() {
+  const { width: w, length: l } = V.bus;
+  const cream = '#f3e9d2';
+  const parts = [
+    blobShadow(w + 0.3, l + 0.4),
+    box(w, 1.1, l, 0, 0.9, 0, '#c8102e'),
+    box(w * 1.01, 0.12, l * 0.98, 0, 1.2, 0, cream),
+    box(w * 0.98, 0.9, l * 0.97, 0, 1.9, 0, '#2f3a48', 0.25), // windows, faintly lit at night
+    box(w, 0.6, l, 0, 2.65, 0, cream),
+    box(w * 0.8, 0.7, 0.05, 0, 1.9, l / 2 + 0.01, '#2f3a48'),
+    box(0.9, 0.3, 0.05, 0, 2.6, l / 2 + 0.02, '#ffb020', 1.0), // route number
+    box(1.2, 0.25, 0.6, 0, 3.05, 1.5, '#d9dde2'), // roof AC unit
+  ];
+  rear(parts, w, l, 0.75);
+  for (const [x, z] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) {
+    parts.push(wheel(0.45, 0.3, x * (w / 2 - 0.1), 0.45, z * (l / 2 - 1.6)));
+  }
+  return merge(parts);
+}
+
+/** Motorbike taxi (win motosai): the rider wears the orange vest, helmet on. */
+function buildMoto(paint) {
+  const parts = [
+    blobShadow(0.9, 2.1),
+    wheel(0.3, 0.12, 0, 0.3, -0.7),
+    wheel(0.3, 0.12, 0, 0.3, 0.7),
+    box(0.3, 0.32, 1.3, 0, 0.62, 0, '#2a2d33'),
+    box(0.42, 0.26, 0.75, 0, 0.72, 0.2, paint),
+    box(0.3, 0.1, 0.7, 0, 0.9, 0.25, '#151515'), // seat
+    tiltedBox(0.14, 0.55, 0.14, 0, 0.85, -0.62, 0.35, 0, 0, '#2a2d33'), // front fork
+    box(0.66, 0.05, 0.05, 0, 1.13, -0.58, '#333'), // handlebar
+    box(0.16, 0.08, 0.04, 0, 0.82, 0.66, '#ff2424', 1.2), // tail light
+    box(0.42, 0.25, 0.55, 0, 1.0, 0.12, '#24324a'), // legs
+    box(0.46, 0.55, 0.32, 0, 1.32, 0.1, '#ff7a1a'), // orange vest
+    box(0.22, 0.16, 0.02, 0, 1.38, 0.27, '#f5f5f0'), // vest number
+    tiltedBox(0.1, 0.1, 0.5, -0.24, 1.3, -0.25, 0.5, 0, 0, '#ff7a1a'),
+    tiltedBox(0.1, 0.1, 0.5, 0.24, 1.3, -0.25, 0.5, 0, 0, '#ff7a1a'),
+    ball(0.13, 0, 1.72, 0.08, '#d9a77a'),
+    ball(0.17, 0, 1.77, 0.1, paint === '#2a2d33' ? '#e8e8e8' : '#2a2d33'), // helmet
+  ];
+  return merge(parts);
+}
+
+const smoothstep = (t) => t * t * (3 - 2 * t);
 
 export class Traffic {
   constructor(scene) {
-    this.carGeos = CAR_PAINTS.map(buildCar);
-    this.vanGeos = VAN_PAINTS.map(buildVan);
+    this.geos = {
+      car: CAR_PAINTS.map(buildCar),
+      van: [...VAN_PAINTS.map(buildVan), buildSongthaew(), buildSongthaew()],
+      bus: [buildBus()],
+      moto: MOTO_PAINTS.map(buildMoto),
+    };
+    // Blinkers: two small orange boxes per vehicle, only visible while signalling,
+    // so they cost a draw call only while they flash.
+    const blinkGeo = new THREE.BoxGeometry(0.2, 0.14, 0.06);
+    const blinkMat = new THREE.MeshBasicMaterial({ color: '#ffa51f' });
     this.pool = new Pool(
       () => {
-        const mesh = new THREE.Mesh(this.carGeos[0], sharedMaterial);
+        const mesh = new THREE.Mesh(this.geos.car[0], sharedMaterial);
+        const left = new THREE.Mesh(blinkGeo, blinkMat);
+        const right = new THREE.Mesh(blinkGeo, blinkMat);
+        mesh.add(left, right);
         scene.add(mesh);
-        return { mesh, lane: 0, z: 0, width: 0, length: 0, armed: false, scored: false, passed: false };
+        return { mesh, left, right, kind: 'car', lane: 0, z: 0, width: 0, length: 0, armed: false, scored: false, passed: false };
       },
       (car) => { car.mesh.visible = false; },
       T.prewarm,
     );
+    this.blinkClock = 0;
     this.reset();
   }
 
@@ -83,27 +175,24 @@ export class Traffic {
   }
 
   /** Fill the empty road ahead at the start of a run so the action starts in seconds, not 15. */
-  prepopulate(difficulty, avoid) {
-    for (let z = -48; z > T.spawnZ; z -= this.rowGap(difficulty)) this.spawnRow(z, difficulty, avoid);
-    this.nextRowIn = this.rowGap(difficulty);
+  prepopulate(profile, avoid) {
+    for (let z = -48; z > T.spawnZ; z -= this.rowGap(profile)) this.spawnRow(z, profile, avoid);
+    this.nextRowIn = this.rowGap(profile);
   }
 
-  rowGap(difficulty) {
-    return lerp(T.rowGapStart, T.rowGapEnd, difficulty) * (0.9 + Math.random() * 0.35);
+  rowGap(profile) {
+    return profile.gap * (0.9 + Math.random() * 0.35);
   }
 
   /**
-   * Spawn one row at depth z. Never blocks all 3 lanes. With 2 cars, the open lane
+   * Spawn one row at depth z. Never blocks all 3 lanes. With 2 vehicles, the open lane
    * moves at most one lane from the previous row's, so there is always a path.
    * avoid(lane, z) lets the delivery system keep cars off its marker's lane.
    */
-  spawnRow(z, difficulty, avoid) {
+  spawnRow(z, profile, avoid) {
     const lanesCount = CONFIG.lanes.count;
-    const free = [];
-    for (let l = 0; l < lanesCount; l++) if (!avoid || !avoid(l, z)) free.push(l);
-
     let blocked = [];
-    if (Math.random() < lerp(T.twoCarChanceStart, T.twoCarChanceEnd, difficulty)) {
+    if (Math.random() < profile.two) {
       const shift = Math.floor(Math.random() * 3) - 1;
       const open = Math.max(0, Math.min(lanesCount - 1, this.lastOpen + shift));
       this.lastOpen = open;
@@ -114,43 +203,183 @@ export class Traffic {
     }
 
     for (const lane of blocked) {
-      if (!free.includes(lane)) continue;
-      this.spawnCar(lane, z + (Math.random() * 2 - 1));
+      if (avoid && avoid(lane, z)) continue;
+      const r = Math.random();
+      let kind = 'car';
+      if (r < profile.moto) kind = 'moto';
+      else if (r < profile.moto + profile.bus) kind = 'bus';
+      else if (r < profile.moto + profile.bus + profile.van) kind = 'van';
+      this.spawnCar(lane, z + (Math.random() * 2 - 1), kind, profile);
     }
   }
 
-  spawnCar(lane, z) {
-    const isVan = Math.random() < T.vanChance;
-    const dims = isVan ? V.van : V.car;
-    const geos = isVan ? this.vanGeos : this.carGeos;
+  spawnCar(lane, z, kind = 'car', profile = null) {
+    const dims = V[kind];
+    const geos = this.geos[kind];
     const car = this.pool.acquire();
     car.mesh.geometry = geos[Math.floor(Math.random() * geos.length)];
+    car.kind = kind;
     car.lane = lane;
+    car.fromLane = lane;
+    car.targetLane = lane;
+    car.x = laneX(lane);
     car.z = z;
     car.width = dims.width;
     car.length = dims.length;
     car.armed = false;
     car.scored = false;
     car.passed = false;
-    car.mesh.position.set(laneX(lane), 0, z);
+    car.state = 'cruise';
+    car.timer = 0;
+    car.progress = 0;
+    car.honked = false;
+    // Lane-change plan: decided once at spawn. Motorbikes weave more and up to twice.
+    const chance = profile ? (kind === 'moto' ? Math.min(1, profile.change * 2) : profile.change) : 0;
+    car.changesLeft = Math.random() < chance ? (kind === 'moto' ? 2 : 1) : 0;
+    car.planZ = car.changesLeft ? -115 + Math.random() * 45 : null;
+    const bx = dims.width / 2 - (kind === 'moto' ? 0.02 : 0.12);
+    const by = kind === 'bus' ? 1.0 : kind === 'moto' ? 0.82 : 0.78;
+    car.left.position.set(-bx, by, dims.length / 2 + 0.05);
+    car.right.position.set(bx, by, dims.length / 2 + 0.05);
+    car.left.visible = false;
+    car.right.visible = false;
+    car.mesh.position.set(car.x, 0, z);
+    car.mesh.rotation.y = 0;
     car.mesh.visible = true;
+    return car;
+  }
+
+  // ---------------------------------------------------------------- traffic AI
+  timings(car) {
+    if (car.kind === 'moto') return { signal: LC.motoSignal, shift: LC.motoShift };
+    if (car.kind === 'bus') return { signal: LC.signal, shift: LC.busShift };
+    return { signal: LC.signal, shift: LC.shift };
+  }
+
+  /**
+   * Fairness: a vehicle may only START a lane change if it is still so far ahead that
+   * signal + shift + the player's reaction time all fit before it reaches the tuk-tuk.
+   */
+  farEnough(car, relSpeed, signal, shift) {
+    return car.z < -(Math.max(relSpeed, 1) * (signal + shift + LC.reaction) + 6);
+  }
+
+  /** Is there room in `lane` next to `car`? Vehicles mid-shift block both of their lanes. */
+  laneFree(car, lane) {
+    for (const o of this.pool.active) {
+      if (o === car) continue;
+      const inLane = o.lane === lane || (o.state === 'shift' && o.fromLane === lane);
+      if (inLane && Math.abs(o.z - car.z) < (o.length + car.length) / 2 + LC.clearance) return false;
+    }
+    return true;
+  }
+
+  /** Alone in its row: then a lane change can block at most 2 lanes, never all 3. */
+  aloneInRow(car) {
+    for (const o of this.pool.active) {
+      if (o !== car && Math.abs(o.z - car.z) < (o.length + car.length) / 2 + LC.clearance) return false;
+    }
+    return true;
+  }
+
+  /** Pick a free adjacent lane and start signalling. Returns true if it started. */
+  startChange(car, avoid, signal, needAlone) {
+    if (needAlone && !this.aloneInRow(car)) return false;
+    const dirs = Math.random() < 0.5 ? [-1, 1] : [1, -1];
+    for (const d of dirs) {
+      const lane = car.lane + d;
+      if (lane < 0 || lane >= CONFIG.lanes.count) continue;
+      if (!this.laneFree(car, lane) || (avoid && avoid(lane, car.z))) continue;
+      car.state = 'signal';
+      car.timer = signal;
+      car.targetLane = lane;
+      return true;
+    }
+    return false;
+  }
+
+  /**
+   * Horn: the nearest vehicle ahead in the player's lane pulls over, if it can do so safely
+   * (far enough ahead, room next to it). Returns that vehicle, or null if nobody could move.
+   */
+  honk(playerLane, relSpeed, avoid) {
+    let best = null;
+    for (const car of this.pool.active) {
+      if (car.lane !== playerLane || car.state !== 'cruise' || car.z < -H.reach || car.z > 0) continue;
+      if (!this.farEnough(car, relSpeed, H.signal, this.timings(car).shift)) continue;
+      if (!best || car.z > best.z) best = car;
+    }
+    if (!best || !this.startChange(best, avoid, H.signal, false)) return null;
+    best.honked = true;
+    best.changesLeft = 0;
+    best.planZ = null;
+    return best;
+  }
+
+  /** One step of a vehicle's state machine: cruise -> signal -> shift -> cruise. */
+  think(car, dt, relSpeed, avoid) {
+    switch (car.state) {
+      case 'cruise': {
+        if (car.planZ === null || car.z < car.planZ) break;
+        const { signal, shift } = this.timings(car);
+        if (!this.farEnough(car, relSpeed, signal, shift)) { car.planZ = null; break; } // too late: forget it
+        if (this.startChange(car, avoid, signal, true)) {
+          car.changesLeft--;
+          car.planZ = car.changesLeft > 0 ? car.z + 20 + Math.random() * 15 : null;
+        } else {
+          car.planZ += 6; // blocked: look again a little later
+        }
+        break;
+      }
+      case 'signal':
+        car.timer -= dt;
+        if (car.timer > 0) break;
+        // Re-check just before moving: something may have filled the gap meanwhile.
+        if (!this.laneFree(car, car.targetLane)) { car.state = 'cruise'; car.targetLane = car.lane; break; }
+        car.state = 'shift';
+        car.fromLane = car.lane;
+        car.lane = car.targetLane; // collision and near-miss logic now treat it as in the new lane
+        car.progress = 0;
+        break;
+      case 'shift': {
+        car.progress = Math.min(1, car.progress + dt / this.timings(car).shift);
+        const p = smoothstep(car.progress);
+        const dir = Math.sign(car.lane - car.fromLane);
+        car.x = laneX(car.fromLane) + (laneX(car.lane) - laneX(car.fromLane)) * p;
+        car.mesh.rotation.y = -dir * Math.sin(Math.PI * car.progress) * (car.kind === 'moto' ? 0.3 : 0.14);
+        if (car.progress >= 1) {
+          car.state = 'cruise';
+          car.fromLane = car.lane;
+          car.mesh.rotation.y = 0;
+        }
+        break;
+      }
+    }
+    // Blinker on the side it is heading, flashing while it signals and moves.
+    const signalling = car.state === 'signal' || car.state === 'shift';
+    const on = signalling && this.blinkClock % 0.4 < 0.22;
+    const dir = car.state === 'signal' ? car.targetLane - car.lane : car.lane - car.fromLane;
+    car.left.visible = on && dir < 0;
+    car.right.visible = on && dir > 0;
   }
 
   /** relSpeed = how fast traffic approaches the player (player speed - traffic speed). */
-  update(dt, relSpeed, difficulty, spawning, avoid) {
+  update(dt, relSpeed, profile, spawning, avoid) {
+    this.blinkClock += dt;
     const cars = this.pool.active;
     // Iterate backwards: release() swaps the last element into the freed slot.
     for (let i = cars.length - 1; i >= 0; i--) {
       const car = cars[i];
       car.z += relSpeed * dt;
-      car.mesh.position.z = car.z;
+      if (spawning) this.think(car, dt, relSpeed, avoid);
+      car.mesh.position.set(car.x, 0, car.z);
       if (car.z - car.length / 2 > T.despawnZ) this.pool.release(car);
     }
     if (!spawning) return;
     this.nextRowIn -= relSpeed * dt;
     if (this.nextRowIn <= 0) {
-      this.spawnRow(T.spawnZ, difficulty, avoid);
-      this.nextRowIn += this.rowGap(difficulty);
+      this.spawnRow(T.spawnZ, profile, avoid);
+      this.nextRowIn += this.rowGap(profile);
     }
   }
 }

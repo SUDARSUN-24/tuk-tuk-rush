@@ -38,8 +38,44 @@ export const CONFIG = {
     rampPerSecond: 0.16, // reaches max after ~2 minutes
   },
 
-  /** 0 -> 1 over this many seconds. Drives traffic density. */
-  difficultyRampSeconds: 150,
+  /**
+   * Districts are the levels. Drive `length` metres to clear one: +time, +coins and the
+   * next district, with busier traffic. Inside a district the traffic numbers slide toward
+   * the next district's, so the step up is smooth. The last district never ends.
+   *   gap: metres between rows of traffic       two: chance a row blocks 2 lanes (never 3)
+   *   change: chance a car plans a lane change  moto: chance of a weaving motorbike taxi
+   *   bus: chance of a long city bus            van: chance of a van or songthaew
+   * `thai` is the district name in Thai script, shown small under the English name.
+   */
+  districts: [
+    {
+      name: 'Khao San Road', thai: 'ถนนข้าวสาร', length: 650,
+      fact: 'Backpacker street: banana pancakes, neon and music until late.',
+      gap: 30, two: 0.18, change: 0, moto: 0, bus: 0, van: 0.2,
+    },
+    {
+      name: 'Yaowarat', thai: 'เยาวราช', length: 850,
+      fact: "Bangkok's Chinatown: gold shops by day, famous street food by night.",
+      gap: 26, two: 0.32, change: 0.18, moto: 0.15, bus: 0, van: 0.25,
+    },
+    {
+      name: 'Sukhumvit', thai: 'สุขุมวิท', length: 1050,
+      fact: 'Thanon Sukhumvit runs from Bangkok all the way to the Cambodian border.',
+      gap: 23, two: 0.42, change: 0.28, moto: 0.22, bus: 0.08, van: 0.25,
+    },
+    {
+      name: 'Silom', thai: 'สีลม', length: 1250,
+      fact: 'Office towers by day, night markets and rooftop bars by night.',
+      gap: 21, two: 0.52, change: 0.36, moto: 0.28, bus: 0.12, van: 0.25,
+    },
+    {
+      name: 'Ratchada Rush Hour', thai: 'รัชดา', length: Infinity,
+      fact: 'Rot tit! ("traffic jam!") Survive Bangkok rush hour as long as you can.',
+      gap: 19, two: 0.62, change: 0.45, moto: 0.32, bus: 0.15, van: 0.25,
+    },
+  ],
+
+  districtBonus: { time: 8, coins: 10 }, // for clearing a district
 
   player: {
     width: 1.3,
@@ -72,19 +108,38 @@ export const CONFIG = {
 
   vehicles: {
     car: { width: 1.8, length: 3.9, height: 1.45 },
-    van: { width: 1.95, length: 5.2, height: 2.15 },
+    van: { width: 1.95, length: 5.2, height: 2.15 }, // also the songthaew (pickup-truck bus)
+    bus: { width: 2.3, length: 9.0, height: 3.0 }, // red-and-cream Bangkok city bus
+    moto: { width: 0.8, length: 2.0, height: 1.7 }, // motorbike taxi, rider in an orange vest
   },
 
   traffic: {
     speed: 5, // same-direction traffic; all cars share it so rows never overlap
     spawnZ: -135,
     despawnZ: 14,
-    rowGapStart: 34, // metres between rows of traffic at difficulty 0
-    rowGapEnd: 20, // ... and at difficulty 1
-    twoCarChanceStart: 0.12, // chance a row blocks 2 lanes (never 3)
-    twoCarChanceEnd: 0.55,
-    vanChance: 0.25,
     prewarm: 18,
+  },
+
+  /**
+   * Traffic AI. Each vehicle runs a tiny state machine: cruise -> signal -> shift -> cruise.
+   * Fairness rules (traffic.js): the blinker always flashes first, a vehicle only changes lane
+   * when it is far enough ahead that you can react, and only when it is alone in its row,
+   * so all 3 lanes are never blocked at once.
+   */
+  laneChange: {
+    signal: 0.9, // seconds of blinking before a car moves
+    shift: 0.8, // seconds to cross into the next lane
+    motoSignal: 0.6,
+    motoShift: 0.5,
+    busShift: 1.2,
+    reaction: 1.0, // extra seconds the player always gets after the move ends
+    clearance: 7, // metres of free space needed around the target spot
+  },
+
+  horn: {
+    cooldown: 1.6, // seconds
+    reach: 60, // metres: cars further ahead don't hear it
+    signal: 0.2, // a honked car flashes only briefly before pulling over
   },
 
   nearMiss: {
@@ -120,6 +175,12 @@ export const CONFIG = {
     timeBonus: 8, // seconds added to the run timer
     markerZ: -80, // ~5 s away at start speed; beams ignore fog so they're seen from here
     safety: 0.7, // seconds: no car may reach the player within this of a marker in the same lane
+    // Where passengers ask to go: Bangkok landmarks.
+    destinations: [
+      'Wat Arun', 'Wat Pho', 'the Grand Palace', 'Chatuchak Market', 'Lumpini Park',
+      'MBK Center', 'Yaowarat Road', 'Asiatique', 'Siam Square', 'Victory Monument',
+      'Khlong Toei Market', 'the Chao Phraya pier', 'Jodd Fairs', 'Pak Khlong Talat',
+    ],
   },
 
   score: { coinValue: 10 }, // score = metres + coins x 10

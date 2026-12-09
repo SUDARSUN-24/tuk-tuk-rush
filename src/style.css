@@ -334,3 +334,63 @@ html, body {
   .over .btn-secondary { display: inline-block; }
 }
 @media (prefers-reduced-motion: reduce) { .badge { animation: none; } }
+
+/* ---------- districts, horn ---------- */
+.district-bar { align-self: center; display: flex; flex-direction: column; align-items: center; gap: 4px; margin-top: 2px; }
+.district-name { font-size: 14px; font-weight: 800; letter-spacing: 0.04em; opacity: 0.95; }
+.district-track { width: 150px; height: 6px; border-radius: 3px; background: rgba(20, 28, 45, 0.55); overflow: hidden; }
+.district-fill { width: 0; height: 100%; background: var(--accent); transition: width 0.3s linear; }
+
+.district-banner {
+  position: absolute;
+  left: 50%;
+  /* High up, over sky and rooftops: oncoming traffic appears lower, around the horizon. */
+  top: calc(158px + var(--safe-top));
+  width: min(560px, 94vw);
+  text-align: center;
+  /* No box: text with a heavy shadow, so the traffic behind it stays visible. */
+  text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55), 0 0 14px rgba(0, 0, 0, 0.6);
+  transform: translate(-50%, 0);
+  animation: banner 3.4s ease-out forwards;
+  pointer-events: none;
+}
+.banner-step { font-size: 13px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
+.banner-name { font-size: clamp(26px, 6.5vmin, 42px); font-weight: 900; line-height: 1.05; color: var(--accent); -webkit-text-stroke: 1.5px var(--ink); }
+.banner-thai { font-size: 16px; font-weight: 700; opacity: 0.8; }
+.banner-fact { font-size: 14px; font-weight: 600; margin-top: 3px; opacity: 0.95; }
+.banner-bonus { font-size: 15px; font-weight: 900; color: var(--pickup); margin-top: 3px; }
+.banner-bonus:empty { display: none; }
+@keyframes banner {
+  0% { opacity: 0; transform: translate(-50%, 0) scale(0.85); }
+  8% { opacity: 1; transform: translate(-50%, 0) scale(1.04); }
+  14% { transform: translate(-50%, 0) scale(1); }
+  82% { opacity: 1; }
+  100% { opacity: 0; transform: translate(-50%, -20px); }
+}
+
+.horn-btn {
+  position: absolute;
+  right: calc(18px + var(--safe-right));
+  bottom: calc(22px + var(--safe-bottom));
+  width: 72px;
+  height: 72px;
+  border: 0;
+  border-radius: 50%;
+  display: grid;
+  place-items: center;
+  background: conic-gradient(var(--accent) var(--fill, 100%), rgba(255, 255, 255, 0.25) 0);
+  color: var(--ink);
+  box-shadow: 0 4px 0 rgba(0, 0, 0, 0.35);
+  pointer-events: auto;
+  cursor: pointer;
+  touch-action: none;
+}
+.horn-btn { font: 900 17px var(--font); letter-spacing: 0.02em; }
+.horn-btn::after { content: 'H'; position: absolute; top: -8px; left: -4px; padding: 0 6px; border-radius: 6px; background: rgba(20, 28, 45, 0.8); color: var(--paper); font: 800 12px var(--font); }
+.horn-btn:active { transform: translateY(2px) scale(0.95); }
+.horn-btn.cooling { animation: horn-cool var(--cool, 1.6s) linear forwards; }
+@property --fill { syntax: '<percentage>'; inherits: false; initial-value: 100%; }
+@keyframes horn-cool { from { --fill: 0%; } to { --fill: 100%; } }
+@media (hover: none) { .horn-btn::after { display: none; } }
+.popup.horn { font-size: 22px; color: var(--paper); }
+@media (prefers-reduced-motion: reduce) { .district-banner { animation-duration: 3.4s; } }

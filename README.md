@@ -4,7 +4,8 @@ A low-poly 3D endless driver set in Bangkok, built for the web (CrazyGames targe
 **Phase 2** (see `PHASE2.md`): a low-poly Bangkok street built entirely in code, a run that drives from
 afternoon through sunset into night, generated sound, and game feel (close-call combos, slow motion,
 speed lines, particles). Phase 1 was the gray-box prototype that proved the driving.
-**Phase 3 (started):** a garage where coins buy new tuk-tuks.
+**Phase 3 (started):** a garage where coins buy new tuk-tuks; five Bangkok districts as levels;
+traffic that changes lanes (with blinkers), motorbike taxis, songthaews and city buses; a horn.
 
 Built with [Three.js](https://threejs.org) and [Vite](https://vite.dev), plain JavaScript. All game code and art are original.
 
@@ -46,12 +47,24 @@ separate chunk that only downloads once a model file is configured.
 | Play again | Button, Space / Enter | Button |
 | Pause / resume | P or Esc, pause button | Pause button (auto-pauses when the tab is hidden) |
 | Mute | M, speaker button | Speaker button |
+| Horn | H | HONK button (bottom right) |
 | Garage | G, Garage button (start and results screens) | Garage button |
 | In the garage | ← → browse, Enter buy / drive, Esc or G back | Arrows or swipe, buttons |
 
 ## How it plays
 
-- 3 lanes. Traffic comes in rows that never block every lane, and gets denser as the run goes on. Speed ramps from ~54 to ~122 km/h over ~2 minutes.
+- 3 lanes. Traffic comes in rows that never block every lane. Speed ramps from ~54 to ~122 km/h over ~2 minutes.
+- **Districts (levels):** Khao San Road → Yaowarat → Sukhumvit → Silom → Ratchada Rush Hour (endless).
+  Drive 650 / 850 / 1050 / 1250 m to clear each one: a gong, +8 s, +10 coins and a banner with the
+  district's Thai name and a short fact. Each district has denser traffic, more lane changers,
+  motorbike taxis and buses (`CONFIG.districts`); the numbers slide smoothly toward the next district's.
+- **Traffic AI:** every vehicle runs a small state machine, cruise → signal → shift → cruise. Fairness rules
+  in `traffic.js`: the blinker always flashes first; a lane change only starts when the vehicle is far enough
+  ahead that signal + move + 1 s of reaction fit before it reaches you; and only when the vehicle is alone in
+  its row, so all 3 lanes are never blocked at once. Motorbike taxis (orange vests) weave up to twice.
+- **Horn:** H or the HONK button. The nearest vehicle ahead in your lane pulls over if it safely can
+  (room next to it, far enough away). 1.6 s cooldown.
+- **Passengers** ask for Bangkok landmarks (Wat Arun, Chatuchak Market, ...) and say "Khop khun!" (thank you).
 - **Close-call combo:** chain close calls within 3.5 s for x2, x3... coins (up to x5), with a brief slow motion and an FOV punch.
 - **Time of day:** each run starts in late afternoon and reaches full night after about 110 s. Neon signs, windows, street lamps, tail lights and the tuk-tuk's headlight come on as it gets dark.
 - **Crash = game over.** The run timer reaching 0 also ends the run.
@@ -70,7 +83,7 @@ separate chunk that only downloads once a model file is configured.
 
   The garage shows the tuk-tuk cruising at dusk with the camera circling it; locked ones can be previewed.
   A NEW badge and a line on the results screen say when you can afford one. Prices, perks and paint are in `CONFIG.tuktuks`.
-- Score = metres driven + 10 × coins. Best score, coins, owned and selected tuk-tuks and the mute setting are saved in `localStorage` (and the game still works if storage is blocked).
+- Score = metres driven + 10 × coins. Best score, furthest district, coins, owned and selected tuk-tuks and the mute setting are saved in `localStorage` (and the game still works if storage is blocked).
 
 ## Folder structure
 

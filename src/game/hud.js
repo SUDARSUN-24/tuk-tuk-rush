@@ -24,7 +24,7 @@ function iconButton(label, onClick) {
 }
 
 export class Hud {
-  constructor(ui, { onMuteToggle, onPause, onPlayAgain, onGarage }) {
+  constructor(ui, { onMuteToggle, onPause, onPlayAgain, onGarage, onHorn }) {
     this.ui = ui;
     this.last = {};
 
@@ -68,7 +68,30 @@ export class Hud {
     this.order = el('div', 'order text-shadow');
     this.order.hidden = true;
     row.append(stats);
-    hud.append(row, this.order);
+    // District name + progress bar to the next district.
+    const districtBar = el('div', 'district-bar');
+    this.districtName = el('div', 'district-name text-shadow');
+    const track = el('div', 'district-track');
+    this.districtFill = el('div', 'district-fill');
+    track.append(this.districtFill);
+    districtBar.append(this.districtName, track);
+    // Big banner when a district starts.
+    this.banner = el('div', 'district-banner');
+    this.banner.hidden = true;
+    this.bannerStep = el('div', 'banner-step');
+    this.bannerName = el('div', 'banner-name');
+    this.bannerThai = el('div', 'banner-thai');
+    this.bannerFact = el('div', 'banner-fact');
+    this.bannerBonus = el('div', 'banner-bonus');
+    this.banner.append(this.bannerStep, this.bannerName, this.bannerThai, this.bannerFact, this.bannerBonus);
+    this.banner.addEventListener('animationend', () => { this.banner.hidden = true; });
+    // Horn button (H on a keyboard), with a cooldown ring.
+    this.hornBtn = el('button', 'horn-btn');
+    this.hornBtn.type = 'button';
+    this.hornBtn.setAttribute('aria-label', 'Horn (H)');
+    this.hornBtn.textContent = 'HONK';
+    this.hornBtn.addEventListener('pointerdown', (e) => { e.stopPropagation(); e.preventDefault(); onHorn(); });
+    hud.append(row, districtBar, this.order, this.banner, this.hornBtn);
     ui.addScreen('hud', hud);
 
     // ---------- pause ----------
@@ -120,10 +143,11 @@ export class Hud {
     this.muteBtn.setAttribute('aria-pressed', String(muted));
   }
 
-  showStart(best, totalCoins = 0, canAffordNew = false) {
+  showStart(best, totalCoins = 0, canAffordNew = false, furthest = '') {
     this.startGarageBadge.hidden = !canAffordNew;
     const parts = [];
     if (best > 0) parts.push(`Best: ${best}`);
+    if (furthest) parts.push(`Furthest: ${furthest}`);
     if (totalCoins > 0) parts.push(`Coins: ${totalCoins}`);
     this.startBest.textContent = parts.join('  ·  ');
     this.ui.show('start');
@@ -141,12 +165,40 @@ export class Hud {
     this.pauseBtn.hidden = visible;
   }
 
+  /** District banner: "District 2 of 5 / Yaowarat / เยาวราช / fact / bonus". */
+  showDistrict(district, index, total, bonus) {
+    this.bannerStep.textContent = `District ${index + 1} of ${total}`;
+    this.bannerName.textContent = district.name;
+    this.bannerThai.textContent = district.thai;
+    this.bannerFact.textContent = district.fact;
+    this.bannerBonus.textContent = bonus;
+    this.banner.hidden = false;
+    this.banner.style.animation = 'none';
+    void this.banner.offsetWidth; // restart the CSS animation
+    this.banner.style.animation = '';
+  }
+
+  /** Grey the horn button out and refill it over the cooldown. */
+  hornUsed(seconds) {
+    const b = this.hornBtn;
+    b.style.setProperty('--cool', `${seconds}s`);
+    b.classList.remove('cooling');
+    void b.offsetWidth;
+    b.classList.add('cooling');
+  }
+
   showAd(visible) {
     this.ui.toggle('ad', visible);
   }
 
   /** Cheap per-frame update: touches the DOM only when text changes. */
-  update({ coins, timeLeft, lowTime, distance, orderState, orderTimeLeft }) {
+  update({ coins, timeLeft, lowTime, distance, orderState, orderTimeLeft, destination, districtName, districtProgress }) {
+    this.set('district', this.districtName, districtName);
+    const pct = `${Math.round(districtProgress * 100)}%`;
+    if (this.last.pct !== pct) {
+      this.last.pct = pct;
+      this.districtFill.style.width = pct;
+    }
     if (this.set('coins', this.coins, String(coins)) && coins > 0) {
       // Restart the pop animation (removing the class + a reflow lets it replay).
       this.coinChip.classList.remove('pop');
@@ -163,7 +215,7 @@ export class Hud {
 
     let orderText = '';
     if (orderState === 'pickup') orderText = 'Pick up the passenger!';
-    else if (orderState === 'carrying') orderText = `Deliver! ${Math.ceil(orderTimeLeft)}s`;
+    else if (orderState === 'carrying') orderText = `To ${destination}! ${Math.ceil(orderTimeLeft)}s`;
     if (this.last.order !== orderText) {
       this.last.order = orderText;
       this.order.textContent = orderText;
@@ -181,7 +233,7 @@ export class Hud {
     return !first;
   }
 
-  showOver({ reason, score, best, isNewBest, distance, deliveries, nearMisses, bestCombo, coins, totalCoins, canAffordNew }) {
+  showOver({ reason, score, best, isNewBest, distance, district, deliveries, nearMisses, bestCombo, coins, totalCoins, canAffordNew }) {
     this.unlockHint.hidden = !canAffordNew;
     this.overGarageBadge.hidden = !canAffordNew;
     this.overReason.textContent = reason === 'crash' ? 'Crashed!' : 'Out of time!';
@@ -191,6 +243,7 @@ export class Hud {
     const rows = [
       ['Best', best],
       ['Distance', `${Math.floor(distance)} m`],
+      ['District', district],
       ['Deliveries', deliveries],
       ['Close calls', nearMisses],
       ['Best combo', bestCombo > 1 ? `x${bestCombo}` : '-'],

@@ -45,6 +45,24 @@ export function registerSounds(audio) {
     tone(k, { type: 'square', freq: 2400, to: 900, start: 0.1, dur: 0.1, gain: 0.04, lowpass: 4000 });
   });
 
+  // Tuk-tuk horn: two short nasal "meep meep" blasts, two square waves a third apart.
+  audio.register('horn', (k) => {
+    for (const start of [0, 0.17]) {
+      tone(k, { type: 'square', freq: 466, dur: 0.13, gain: 0.11, attack: 0.008, lowpass: 2400, start });
+      tone(k, { type: 'square', freq: 587, dur: 0.13, gain: 0.08, attack: 0.008, lowpass: 2400, start });
+    }
+  });
+
+  // New district: a Thai gong (khong). A low sine with the gong's inharmonic overtones
+  // (about 2.76x and 5.4x) decaying at different speeds, then a bright rising chime.
+  audio.register('district', (k) => {
+    tone(k, { type: 'sine', freq: 196, dur: 2.2, gain: 0.32, attack: 0.004 });
+    tone(k, { type: 'sine', freq: 196 * 2.76, dur: 1.1, gain: 0.1, attack: 0.004 });
+    tone(k, { type: 'sine', freq: 196 * 5.4, dur: 0.45, gain: 0.05, attack: 0.004 });
+    noise(k, { filter: 'bandpass', freq: 1800, dur: 0.08, gain: 0.08, attack: 0.002, q: 2 }); // mallet strike
+    [784, 988, 1175, 1568].forEach((f, i) => tone(k, { type: 'triangle', freq: f, start: 0.35 + i * 0.07, dur: 0.3, gain: 0.08 }));
+  });
+
   audio.register('tick', (k) => {
     tone(k, { type: 'square', freq: 1000, dur: 0.05, gain: 0.05, lowpass: 3000 });
   });

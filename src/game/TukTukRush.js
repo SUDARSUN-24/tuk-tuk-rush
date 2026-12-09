@@ -53,6 +53,8 @@ export class TukTukRush {
     this.slowTimer = 0; // real seconds of slow motion left
 
     this.nearMisses = []; // reused every frame, no allocations
+    this.profile = {}; // current traffic numbers, blended between districts (reused object)
+    this.hornCooldown = 0;
     this.time = 0;
     this.speed = CONFIG.speed.attract;
     this.state = 'start';
@@ -63,6 +65,7 @@ export class TukTukRush {
       onPause: () => this.pause(),
       onPlayAgain: () => this.playAgain(),
       onGarage: () => this.openGarage(),
+      onHorn: () => this.honk(),
     });
     this.garage = new Garage(ui, save, {
       onPreview: (id) => this.player.setSkin(id),
@@ -73,7 +76,7 @@ export class TukTukRush {
     this.applyTukTuk();
     this.hud.setMuted(audio.isMuted());
     audio.onChange((muted) => this.hud.setMuted(muted));
-    this.hud.showStart(this.bestScore, this.totalCoins, this.garage.canAffordNew());
+    this.showStart();
 
     // Tab hidden mid-run: show our pause screen. The loop has already stopped itself;
     // when the tab comes back, the player taps to resume instead of crashing straight away.
@@ -84,6 +87,12 @@ export class TukTukRush {
 
   get bestScore() { return Number(this.save.get('bestScore', 0)) || 0; }
   get totalCoins() { return Number(this.save.get('totalCoins', 0)) || 0; }
+  get bestDistrict() { return Math.min(CONFIG.districts.length - 1, Number(this.save.get('bestDistrict', 0)) || 0); }
+
+  showStart() {
+    const furthest = this.bestDistrict > 0 ? CONFIG.districts[this.bestDistrict].name : '';
+    this.hud.showStart(this.bestScore, this.totalCoins, this.garage.canAffordNew(), furthest);
+  }
 
   // ---------------------------------------------------------------- input
   bindInput() {
@@ -112,6 +121,7 @@ export class TukTukRush {
     input.on('key', ({ code }) => {
       if (this.platform.isAdRunning()) return;
       if (code === 'KeyM') this.toggleMute();
+      else if (code === 'KeyH') this.honk();
       else if (this.state === 'garage' && (code === 'Escape' || code === 'Backspace' || code === 'KeyG')) this.closeGarage();
       else if (code === 'KeyG' && (this.state === 'start' || this.state === 'over')) this.openGarage();
       else if (code === 'KeyP' || code === 'Escape') {
@@ -200,7 +210,7 @@ export class TukTukRush {
     this.applyTukTuk(); // back to the one you drive, if you were only looking
     this.rig.setShowcase(false);
     this.state = 'start';
-    this.hud.showStart(this.bestScore, this.totalCoins, this.garage.canAffordNew());
+    this.showStart();
   }
 
   onBuy(tuk) {
@@ -210,6 +220,23 @@ export class TukTukRush {
     this.particles.burst(x, 2.4, 0, 40, { speed: 5, up: 7, gravity: 9, life: 1.4, size: 0.16, color: '#ffcf2e' });
     this.particles.burst(x, 2.4, 0, 20, { speed: 4, up: 6, gravity: 9, life: 1.4, size: 0.14, color: '#ff7ad9' });
     this.ui.popup(`${tuk.name} unlocked!`, this.gfx.width / 2, this.gfx.height * 0.18, 'big');
+  }
+
+  /**
+   * Horn (H or the horn button). Always beeps; mid-run, the nearest vehicle ahead in your
+   * lane pulls over if it safely can (see Traffic.honk). Short cooldown so it can't be spammed.
+   */
+  honk() {
+    if (this.platform.isAdRunning() || this.hornCooldown > 0 || this.state === 'paused') return;
+    this.hornCooldown = CONFIG.horn.cooldown;
+    this.audio.play('horn');
+    this.hud.hornUsed(CONFIG.horn.cooldown);
+    if (this.state !== 'playing') return;
+    const car = this.traffic.honk(this.player.lane, this.relSpeed, this.avoid);
+    if (car) {
+      const p = this.toScreen(car.x, 2.4, car.z);
+      this.ui.popup('Make way!', p.x, p.y, 'horn');
+    }
   }
 
   steer(dir) {
@@ -230,10 +257,41 @@ export class TukTukRush {
     this.lastNearMissAt = -99;
     this.deliveries = 0;
     this.timeLeft = CONFIG.run.startTime + (this.perk?.startTime || 0);
+    this.districtIndex = 0;
+    this.districtStart = 0;
+    this.destination = '';
     this.coinFraction = 0; // Golden Garuda's +20 % builds up here until it makes a whole coin
   }
 
-  get difficulty() { return clamp01(this.elapsed / CONFIG.difficultyRampSeconds); }
+  get district() { return CONFIG.districts[this.districtIndex]; }
+
+  /** Traffic numbers for this moment: this district's, sliding toward the next one's. */
+  trafficProfile() {
+    const Ds = CONFIG.districts;
+    const a = Ds[this.districtIndex];
+    const b = Ds[Math.min(this.districtIndex + 1, Ds.length - 1)];
+    const t = Number.isFinite(a.length) ? clamp01((this.distance - this.districtStart) / a.length) : 0;
+    const pr = this.profile;
+    for (const k of ['gap', 'two', 'change', 'moto', 'bus', 'van']) pr[k] = a[k] + (b[k] - a[k]) * t;
+    return pr;
+  }
+
+  enterDistrict(index) {
+    this.districtIndex = index;
+    this.districtStart = this.distance;
+    const B = CONFIG.districtBonus;
+    this.timeLeft += B.time;
+    this.addCoins(B.coins);
+    this.audio.play('district');
+    this.rig.addShake(0.15);
+    this.particles.burst(this.player.x, 2.4, -2, 30, { speed: 5, up: 6, gravity: 9, life: 1.2, size: 0.15, color: '#ffcf2e' });
+    this.hud.showDistrict(this.district, index, CONFIG.districts.length, `+${B.time}s  +${B.coins} coins`);
+  }
+
+  /** ?debug only: jump to a district (0-based) mid-run. */
+  debugDistrict(i) {
+    if (this.state === 'playing') this.enterDistrict(Math.max(0, Math.min(CONFIG.districts.length - 1, i)));
+  }
   get relSpeed() { return this.speed - CONFIG.traffic.speed; }
 
   startRun() {
@@ -243,7 +301,7 @@ export class TukTukRush {
     this.traffic.reset();
     this.delivery.reset();
     this.speed = CONFIG.speed.start;
-    this.traffic.prepopulate(0, this.avoid);
+    this.traffic.prepopulate(this.trafficProfile(), this.avoid);
     this.particles.clear();
     this.player.setPassenger(false);
     this.timeScale = 1;
@@ -251,6 +309,7 @@ export class TukTukRush {
     this.dayTimeOverride = null;
     this.state = 'playing';
     this.hud.showHud();
+    this.hud.showDistrict(this.district, 0, CONFIG.districts.length, 'Sawasdee! Drive safe.');
     this.platform.gameplayStart();
   }
 
@@ -284,6 +343,7 @@ export class TukTukRush {
     const prevBest = this.bestScore;
     const isNewBest = score > prevBest;
     if (isNewBest) this.save.set('bestScore', score);
+    if (this.districtIndex > this.bestDistrict) this.save.set('bestDistrict', this.districtIndex);
     const totalCoins = this.totalCoins + this.coins;
     this.save.set('totalCoins', totalCoins);
 
@@ -296,6 +356,7 @@ export class TukTukRush {
       deliveries: this.deliveries,
       nearMisses: this.nearMissCount,
       bestCombo: this.bestCombo,
+      district: `${this.district.name} (${this.districtIndex + 1}/${CONFIG.districts.length})`,
       coins: this.coins,
       totalCoins,
     };
@@ -306,6 +367,7 @@ export class TukTukRush {
 
   // ---------------------------------------------------------------- frame
   update(realDt) {
+    if (this.hornCooldown > 0) this.hornCooldown = Math.max(0, this.hornCooldown - realDt);
     // Close-call slow motion: the world runs slower for a moment, timed in REAL seconds
     // so the slow motion itself can't stretch. Camera shake keeps real time too.
     if (this.slowTimer > 0) {
@@ -383,7 +445,8 @@ export class TukTukRush {
     this.speed = Math.min(S.max, S.start + S.rampPerSecond * this.elapsed);
     this.distance += this.speed * dt;
 
-    this.traffic.update(dt, this.relSpeed, this.difficulty, true, this.avoid);
+    if (this.distance - this.districtStart >= this.district.length) this.enterDistrict(this.districtIndex + 1);
+    this.traffic.update(dt, this.relSpeed, this.trafficProfile(), true, this.avoid);
 
     const hit = checkTraffic(this.player, this.traffic.cars, this.nearMisses);
     if (hit && !this.god) {
@@ -412,6 +475,9 @@ export class TukTukRush {
       distance: this.distance,
       orderState: this.delivery.state,
       orderTimeLeft: this.delivery.orderTimeLeft,
+      destination: this.destination,
+      districtName: this.district.name,
+      districtProgress: Number.isFinite(this.district.length) ? clamp01((this.distance - this.districtStart) / this.district.length) : 1,
     };
   }
 
@@ -423,7 +489,9 @@ export class TukTukRush {
       case 'pickedUp':
         this.audio.play('pickup');
         this.player.setPassenger(true);
-        this.ui.popup('Passenger on board!', cx, cy, 'big');
+        const list = D.destinations;
+        this.destination = list[Math.floor(Math.random() * list.length)];
+        this.ui.popup(`To ${this.destination}, please!`, cx, cy, 'big');
         break;
       case 'delivered': {
         const coins = D.coins + (this.perk.deliveryCoins || 0) + Math.floor(ev.secondsLeft * D.coinsPerSecondLeft);
@@ -434,7 +502,7 @@ export class TukTukRush {
         this.particles.burst(this.player.x, 1.4, 0.6, 18, { speed: 4, up: 5, gravity: 9, life: 0.9, size: 0.14, color: '#ffcf2e' });
         this.audio.play('delivered');
         this.rig.addShake(0.2);
-        this.ui.popup(`Delivered! +${coins}  +${D.timeBonus}s`, cx, cy, 'big');
+        this.ui.popup(`Khop khun! +${coins}  +${D.timeBonus}s`, cx, cy, 'big');
         break;
       }
       case 'pickupMissed':
