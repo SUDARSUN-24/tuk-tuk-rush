@@ -661,3 +661,12 @@ html, body {
 .lb-mine { font-weight: 800; color: #9fe8ff; }
 .ghost-chip { font-size: 12px; font-weight: 900; color: #9fe8ff; }
 .ghost-chip.behind { color: #ffb4c0; }
+/* Install (Chrome/Android only): a small chip under the Garage button, off the road. */
+.start .install-btn {
+  position: absolute;
+  top: calc(70px + var(--safe-top));
+  left: calc(16px + var(--safe-left));
+  min-height: 34px !important;
+  padding: 4px 12px !important;
+  font-size: 13px !important;
+}

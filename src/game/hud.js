@@ -56,7 +56,7 @@ export class Hud {
       return b;
     };
     this.dailyBtn = actionBtn('Daily challenge', onDaily, 'daily-btn');
-    this.installBtn = actionBtn('Install app', () => this.installFn && this.installFn());
+    this.installBtn = actionBtn('Install app', () => this.installFn && this.installFn(), 'install-btn');
     this.installBtn.hidden = true;
     actions.append(this.dailyBtn, actionBtn('Leaderboard', onLeaderboard), this.installBtn);
     this.missionList = el('div', 'missions');
