@@ -26,6 +26,14 @@ e.g. `http://192.168.1.x:5173`. (Windows may ask to allow Node through the firew
 FPS, worst frame time, draw calls and triangles. Debug mode also exposes `window.__game` in the
 console and lets you press **R** mid-run to test the rewarded-ad flow (+10 s).
 
+## Play online
+
+**https://tuk-tuk-rush.pages.dev** (Cloudflare Pages). Works on phones (swipe), tablets and desktop (arrow keys).
+
+Deploy a new version: `npm run deploy` (builds, then uploads `dist/` with Wrangler; needs `wrangler login` once).
+`public/_headers` caches the hashed files in `/assets` for a year and makes the page itself revalidate,
+so players get a new version on their next load.
+
 ## Build
 
 ```bash
