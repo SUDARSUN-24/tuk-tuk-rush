@@ -726,7 +726,7 @@ export class TukTukRush {
     this.hud.setDaily(Boolean(this.daily));
     // Race your best run (the daily challenge has its own ghost, for today only).
     const ghostData = this.daily ? this.save.get('ghost-daily', null) : this.save.get('ghost-best', null);
-    this.ghost.start(this.daily && ghostData && ghostData.date !== this.daily ? null : ghostData, this.player.body.geometry);
+    this.ghost.start(this.daily && ghostData && ghostData.date !== this.daily ? null : ghostData, this.player.ghostGeometry());
     this.platform.gameplayStart();
   }
 
@@ -910,7 +910,7 @@ export class TukTukRush {
     this.player.laneSpring = baseSpring * (1 - (1 - CONFIG.events.storm.steering) * this.director.weather);
     this.audio.setLoop('rain', { level: this.director.weather });
 
-    this.player.update(dt, this.time, sf);
+    this.player.update(dt, this.time, sf, this.speed);
     if (this.state !== 'playing') {
       this.police.update(dt, this.player, this.traffic, this.obstacles);
       if (this.stunts.airborne) { this.stunts.update(dt); this.stunts.take(); } // fall back to the road

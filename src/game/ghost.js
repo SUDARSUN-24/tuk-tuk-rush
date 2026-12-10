@@ -15,7 +15,7 @@ export class Ghost {
   constructor(scene, player) {
     this.player = player;
     this.mat = new THREE.MeshBasicMaterial({ color: '#9fe8ff', transparent: true, opacity: 0.3, depthWrite: false });
-    this.mesh = new THREE.Mesh(player.body.geometry, this.mat);
+    this.mesh = new THREE.Mesh(player.ghostGeometry(), this.mat);
     this.mesh.renderOrder = 3;
     this.mesh.visible = false;
     this.label = makeLabel('BEST');

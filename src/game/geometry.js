@@ -96,6 +96,119 @@ export function gable(w, h, d, x, y, z, color, ry = 0) {
   return paint(g, color);
 }
 
+/** A colour made lighter (f > 1) or darker (f < 1), as a hex string. */
+export function shadeColor(color, f) {
+  return `#${tmpColor.set(color).multiplyScalar(f).getHexString()}`;
+}
+
+/**
+ * Box with chamfered (bevelled) edges, centred at (x, y, z). The thin slanted edge faces
+ * catch the light, so the shape reads as a solid object instead of a flat-shaded block.
+ * Built as an extruded rectangle: the bevel adds `r` on every side, so the inner
+ * rectangle is shrunk by `r` to keep the outer size exactly w x h x d.
+ */
+export function roundedBox(w, h, d, x, y, z, color, { r = 0.04, glow = 0, rx = 0, ry = 0, rz = 0 } = {}) {
+  r = Math.max(0.001, Math.min(r, w / 2 - 0.002, h / 2 - 0.002, d / 2 - 0.002));
+  const iw = w / 2 - r;
+  const ih = h / 2 - r;
+  const shape = new THREE.Shape([new THREE.Vector2(-iw, -ih), new THREE.Vector2(iw, -ih), new THREE.Vector2(iw, ih), new THREE.Vector2(-iw, ih)]);
+  const depth = d - 2 * r;
+  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: true, bevelThickness: r, bevelSize: r, bevelSegments: 1 });
+  g.translate(0, 0, -depth / 2);
+  if (rx || ry || rz) g.rotateX(rx).rotateY(ry).rotateZ(rz);
+  g.translate(x, y, z);
+  return paint(g, color, glow);
+}
+
+/**
+ * Side profile: an outline drawn in the (z, y) plane as [[z, y], ...] (as seen from the
+ * right side), extruded `width` along x and centred on `x`. Good for curved shapes such as
+ * a canopy with a rounded front or a mudguard arch. A bevel grows the outline by `bevel`.
+ */
+export function sideProfile(points, width, x, color, { bevel = 0, glow = 0 } = {}) {
+  const shape = new THREE.Shape(points.map(([z, y]) => new THREE.Vector2(-z, y)));
+  const depth = Math.max(0.002, width - 2 * bevel);
+  const g = new THREE.ExtrudeGeometry(shape, { depth, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, curveSegments: 1 });
+  g.translate(0, 0, -depth / 2);
+  g.rotateY(Math.PI / 2); // shape x -> world -z, extrusion -> world x
+  g.translate(x, 0, 0);
+  return paint(g, color, glow);
+}
+
+/** Front profile: an outline in the (x, y) plane as seen from behind, extruded `depth` along z, centred on `z`. */
+export function frontProfile(points, depth, z, color, { bevel = 0, glow = 0 } = {}) {
+  const shape = new THREE.Shape(points.map(([x, y]) => new THREE.Vector2(x, y)));
+  const inner = Math.max(0.002, depth - 2 * bevel);
+  const g = new THREE.ExtrudeGeometry(shape, { depth: inner, bevelEnabled: bevel > 0, bevelThickness: bevel, bevelSize: bevel, bevelSegments: 1, curveSegments: 1 });
+  g.translate(0, 0, z - inner / 2);
+  return paint(g, color, glow);
+}
+
+/** Outline of an arch (a ring segment) around (cz, cy) in the (z, y) plane, for sideProfile. Angle 0 = +z (back). */
+export function arcOutline(cz, cy, rIn, rOut, a0, a1, steps = 8) {
+  const pts = [];
+  for (let i = 0; i <= steps; i++) {
+    const a = a0 + ((a1 - a0) * i) / steps;
+    pts.push([cz + Math.cos(a) * rOut, cy + Math.sin(a) * rOut]);
+  }
+  for (let i = steps; i >= 0; i--) {
+    const a = a0 + ((a1 - a0) * i) / steps;
+    pts.push([cz + Math.cos(a) * rIn, cy + Math.sin(a) * rIn]);
+  }
+  return pts;
+}
+
+const rodA = new THREE.Vector3();
+const rodDir = new THREE.Vector3();
+const rodUp = new THREE.Vector3(0, 1, 0);
+const rodQ = new THREE.Quaternion();
+
+/**
+ * Round bar from point a to point b (pillars, rails, arms, mirror stalks). Open-ended:
+ * the end caps of a thin bar are never seen and would double its triangle count.
+ */
+export function rod(ax, ay, az, bx, by, bz, radius, color, segments = 6, glow = 0) {
+  rodA.set(ax, ay, az);
+  rodDir.set(bx, by, bz).sub(rodA);
+  const g = new THREE.CylinderGeometry(radius, radius, rodDir.length(), segments, 1, true);
+  rodQ.setFromUnitVectors(rodUp, rodDir.normalize());
+  g.applyQuaternion(rodQ);
+  g.translate((ax + bx) / 2, (ay + by) / 2, (az + bz) / 2);
+  return paint(g, color, glow);
+}
+
+/** Flat round disc facing along z (lamps, light rings, mirrors). */
+export function disc(radius, thickness, x, y, z, color, glow = 0, segments = 12) {
+  const g = new THREE.CylinderGeometry(radius, radius, thickness, segments);
+  g.rotateX(Math.PI / 2);
+  g.translate(x, y, z);
+  return paint(g, color, glow);
+}
+
+/**
+ * Fake ambient occlusion: darken vertex colours toward the bottom (low) and brighten them
+ * toward the top (high), easing between y0 and y1. Glowing parts (lamps) are left alone.
+ * Free at run time: it only changes the colours baked into the geometry.
+ */
+export function shadeByHeight(geometry, y0, y1, low, high) {
+  const pos = geometry.attributes.position;
+  const col = geometry.attributes.color;
+  const glow = geometry.attributes.glow;
+  for (let i = 0; i < pos.count; i++) {
+    if (glow.getX(i) > 0) continue;
+    const t = Math.min(1, Math.max(0, (pos.getY(i) - y0) / (y1 - y0)));
+    const f = low + (high - low) * t * t * (3 - 2 * t);
+    col.setXYZ(i, col.getX(i) * f, col.getY(i) * f, col.getZ(i) * f);
+  }
+  col.needsUpdate = true;
+  return geometry;
+}
+
+/** Merge without disposing the inputs (for combining already-built, cached geometries). */
+export function mergeCopies(geometries) {
+  return mergeGeometries(geometries, false);
+}
+
 /** Flat "blob shadow": a thin dark box just above the road. Costs nothing compared to real shadows. */
 export function blobShadow(w, d, color = '#3d424b') {
   return box(w, 0.02, d, 0, 0.012, 0, color);
