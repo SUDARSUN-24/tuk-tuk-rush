@@ -52,7 +52,7 @@ npm run preview   # serves dist/ locally to check the build
 **Slow phones:** if a run can't hold about 45 fps for 4 seconds, the game lowers its rendering resolution one step (pixel ratio 2 → 1.5 → 1). With `?debug` the console logs each step.
 
 `dist/` is fully static and uses relative paths (`base: './'`), so it works from any sub-folder or iframe.
-Current size: about **174 KB gzipped** (almost all of it Three.js). The GLTF loader is split into a
+Current size: about **213 KB gzipped** (measured: Three.js ~450 KB of the ~770 KB minified, all game code ~166 KB). The GLTF loader is split into a
 separate chunk that only downloads once a model file is configured.
 
 ## Controls
@@ -70,6 +70,7 @@ separate chunk that only downloads once a model file is configured.
 | Haggle: lock the price | Space / Enter / tap | tap or Deal! |
 | Radio | F, radio button | radio button |
 | Leaderboard | L, Leaderboard button | Leaderboard button |
+| Settings / How to play | gear button, pause screen | gear button, pause screen |
 | Garage | G, Garage button (start and results screens) | Garage button |
 | In the garage | ← → browse, Enter buy / drive, Esc or G back | Arrows or swipe, buttons |
 
@@ -187,21 +188,43 @@ same object and scaled to the same length. Collision uses the sizes in `config.j
 
 ## Performance notes
 
-- ~18–30 draw calls in play: each road segment, car and the tuk-tuk is a single merged mesh, and everything shares one vertex-coloured material.
+- ~25–50 draw calls in play: each road segment, car and the tuk-tuk is a single merged mesh, and everything shares one vertex-coloured material.
+- Level of detail: street blocks further than 80 m use a low-detail copy (same houses, no small parts):
+  street triangles 54.7k -> 45.5k. Game logic costs ~0.1 ms per frame (0.4 ms at the 95th percentile)
+  in the busiest scene measured (rush hour + storm + lanterns + police + nitro).
+- Graphics setting: Auto / High / Low. Auto lowers the pixel ratio (2 -> 1.5 -> 1) under ~45 fps, then
+  switches to Low effects (half particles, no exhaust or speed lines, half rain and lanterns).
 - No shadow maps: "blob" shadows are baked into each vehicle mesh.
 - Pixel ratio capped at 2; MSAA is only used on low-DPI screens.
 - Road segments, cars and popups are pooled. In a 60 s max-difficulty soak test, the car pool and JS heap stayed flat.
 
 ## Platform / ads
 
-`src/core/platform.js` is the only file that will talk to a portal SDK. Right now it logs to the
-console. The ad stubs already pause the game loop, mute audio and show an "Ad break" overlay for 1 s,
-so the game flow is correct before the real SDK goes in. A midgame ad runs on every "Play again".
-The CrazyGames SDK is not integrated yet (later phase).
+`src/core/platform.js` is the only file that talks to a portal SDK: the **CrazyGames HTML5 SDK v3**
+(https://docs.crazygames.com/sdk/intro/).
+
+- It is loaded **only** when the game runs on a CrazyGames domain (or with `?useLocalSdk=true` to test
+  locally, as the docs describe). On our own site nothing extra loads and there are no ads.
+- `loadingStart` / `loadingStop` around the boot; `gameplayStart` / `gameplayStop` on every run start,
+  pause, menu and game over, but not when the tab is hidden (the portal tracks that); `happytime` on a
+  new best score.
+- Midgame ad on "Play again" (the SDK limits frequency). The game pauses and mutes when an ad starts and
+  continues on `adFinished` or `adError`; ad errors (cooldown, adblock, unfilled) never block play.
+- The portal's "mute audio" setting silences the game.
+- Saves go to the SDK **Data module** (synced to the player's CrazyGames account); existing local
+  progress is copied over once.
+- Not shown on CrazyGames (their rules: no links to another playable version, consent for collecting
+  personal data): our own online leaderboard and name box, the Share button, Install app and the
+  offline service worker. The daily challenge and ghost still work (local best).
+- `?debug` on our own site still shows a 1 s fake "Ad break" to test the ad flow.
+
+Before submitting: test in CrazyGames' Preview tool (Developer Portal), tick "Progress Save: Data
+Module" at submission, and add the cover art there.
 
 ## Third-party code
 
 - three.js: MIT License
 - Vite (dev/build tool only, not shipped): MIT License
+- CrazyGames SDK v3: loaded from sdk.crazygames.com at runtime, only when hosted on CrazyGames.
 
-No other third-party code or assets.
+No other third-party code or assets. The app icons are drawn in code (`public/icons/icon.svg`).

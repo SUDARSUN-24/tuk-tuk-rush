@@ -8,18 +8,36 @@
  * All keys share one namespace prefix so several games on one portal domain don't clash.
  * Later, the portal's own data/save API can replace this file behind the same get/set interface.
  */
-export function createSave(namespace) {
+export function createSave(namespace, backend = null) {
   const prefix = `${namespace}:`;
   const memory = new Map();
 
-  let storage = null;
+  let local = null;
   try {
     const probe = `${prefix}__probe`;
     window.localStorage.setItem(probe, '1');
     window.localStorage.removeItem(probe);
-    storage = window.localStorage;
+    local = window.localStorage;
   } catch {
-    storage = null;
+    local = null;
+  }
+  // A portal's save module (same getItem/setItem API, e.g. the CrazyGames Data module)
+  // replaces localStorage. The first time, existing local progress is copied over so a
+  // returning player keeps their coins and unlocks.
+  let storage = local;
+  if (backend) {
+    storage = backend;
+    try {
+      if (local && backend.getItem(`${prefix}__migrated`) === null) {
+        for (let i = 0; i < local.length; i++) {
+          const k = local.key(i);
+          if (k && k.startsWith(prefix) && backend.getItem(k) === null) backend.setItem(k, local.getItem(k));
+        }
+        backend.setItem(`${prefix}__migrated`, '1');
+      }
+    } catch {
+      // Migration is best effort; the game works either way.
+    }
   }
 
   return {

@@ -217,12 +217,13 @@ export class Hud {
       (() => {
         const row = el('div', 'over-row');
         const share = el('button', 'btn btn-secondary', 'Share');
+        this.shareBtn = share;
         share.type = 'button';
         share.addEventListener('click', (e) => { e.stopPropagation(); onShare(); });
         row.append(overGarage.b, this.overLbBtn, share);
         return row;
       })(),
-      el('div', 'key-hint', 'Space / Enter: play again  ·  G: garage  ·  L: leaderboard'),
+      (this.overKeyHint = el('div', 'key-hint', 'Space / Enter: play again  ·  G: garage  ·  L: leaderboard')),
     );
     ui.addScreen('over', over);
 
@@ -248,6 +249,13 @@ export class Hud {
   offerInstall(fn) {
     this.installFn = fn;
     this.installBtn.hidden = !fn;
+  }
+
+  /** Hide what this host doesn't allow (e.g. on CrazyGames: own leaderboard, share link). */
+  setHostFeatures(f) {
+    for (const b of [this.lbStartBtn, this.overLbBtn]) b.hidden = !f.onlineLeaderboard;
+    if (this.shareBtn) this.shareBtn.hidden = !f.share;
+    if (!f.onlineLeaderboard) this.overKeyHint.textContent = 'Space / Enter: play again  ·  G: garage';
   }
 
   attachNameBox(box) {

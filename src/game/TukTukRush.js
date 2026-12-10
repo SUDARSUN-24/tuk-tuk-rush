@@ -144,7 +144,11 @@ export class TukTukRush {
 
     // Tab hidden mid-run: show our pause screen. The loop has already stopped itself;
     // when the tab comes back, the player taps to resume instead of crashing straight away.
-    loop.onVisibilityChange((hidden) => { if (hidden) this.pause(); });
+    loop.onVisibilityChange((hidden) => { if (hidden) this.pause(true); });
+
+    // What this host allows (on CrazyGames: no own leaderboard, no share link).
+    this.hostFeatures = platform.features();
+    this.hud.setHostFeatures(this.hostFeatures);
 
     this.bindInput();
   }
@@ -224,12 +228,13 @@ export class TukTukRush {
     this.audio.toggleMute();
   }
 
-  pause() {
+  /** fromHidden: the tab was hidden. Portals track that themselves, so no gameplayStop then. */
+  pause(fromHidden = false) {
     if (this.state !== 'playing' || this.platform.isAdRunning()) return;
     this.state = 'paused';
     this.loop.pause('user');
     this.hud.showPause(true);
-    this.platform.gameplayStop();
+    if (!fromHidden) this.platform.gameplayStop();
   }
 
   resume() {
@@ -330,6 +335,7 @@ export class TukTukRush {
   }
 
   openLeaderboard() {
+    if (!this.hostFeatures.onlineLeaderboard) return;
     if (this.state === 'over' && (this.overDelay > 0 || this.time - this.overShownAt < 0.3)) return;
     if (this.state !== 'start' && this.state !== 'over') return;
     this.state = 'leaderboard';
@@ -417,6 +423,12 @@ export class TukTukRush {
       elapsed: Math.round(this.elapsed * 10) / 10, daily: this.daily,
     };
     if (score <= 0) { this.hud.setOnline(''); return; }
+    if (!this.hostFeatures.onlineLeaderboard) {
+      // No online board on this host: show the local daily best instead.
+      const best = this.save.get('dailyBest', null);
+      this.hud.setOnline(this.daily && best ? `Today's best: ${best.score}` : '', true);
+      return;
+    }
     if (this.board.name) { this.pendingRun = null; this.sendRun(run); }
     else { this.pendingRun = run; this.hud.setOnline('Save a name to join the leaderboard:', false, true); }
   }
@@ -865,6 +877,7 @@ export class TukTukRush {
         this.hud.showOver(this.result);
         this.captureCard(); // freeze this frame for the share card
         if (this.result.isNewBest) {
+          this.platform.happytime(); // a special moment for the portal (used sparingly)
           // Celebrate a new best: fanfare + gold confetti above the tuk-tuk.
           this.audio.play('delivered');
           this.particles.burst(this.player.x, 2.5, -1, 40, { speed: 5, up: 7, gravity: 9, life: 1.4, size: 0.16, color: '#ffcf2e' });
