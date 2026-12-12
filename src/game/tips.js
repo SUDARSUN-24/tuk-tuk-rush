@@ -11,18 +11,18 @@ import { CONFIG } from './config.js';
 const T = CONFIG.tips;
 
 export const TIPS = [
-  { id: 'lanes', text: 'Swipe ← → (or arrow keys) to change lanes. Dodge the traffic!', when: (g) => g.elapsed > 0.6 },
+  { id: 'lanes', text: 'Swipe or press ← → to change lanes.', when: (g) => g.elapsed > 0.6 },
   { id: 'pickup', text: 'Drive through the green beam to pick up a passenger.', when: (g) => g.delivery.state === 'pickup' && g.delivery.pickup.z > -60 },
-  { id: 'dropoff', text: 'Now reach the orange beam before the order timer runs out.', when: (g) => g.delivery.dropoff.active && g.delivery.dropoff.z > -60 },
-  { id: 'horn', text: 'Car ahead? Hold HONK (H): it pulls over if it can.', when: (g) => { const c = g.traffic.nearestAhead(g.player.lane, 45); return c && c.kind !== 'police' && c.z < -20 && g.elapsed > 6; } },
-  { id: 'closecall', text: 'Swerve away just before a car hits you: Close call! Chain them for a combo.', when: (g) => g.elapsed > 14 && g.nearMissCount === 0 },
-  { id: 'power', text: 'Power-up ahead! Krating Daeng = nitro, amulet = one free crash, magnet, x2 coins.', when: (g) => g.pickups.powerItem && g.pickups.powerItem.z > -45 },
-  { id: 'police', text: 'Police car! Honk at it and it chases you. Keep changing lanes to escape.', when: (g) => g.traffic.cars.some((c) => c.kind === 'police' && c.z > -45 && c.z < -10) },
-  { id: 'ramp', text: 'Ramp truck! Drive straight up the ramp to jump. Swipe ↑ (W) in the air to spin.', when: (g) => g.traffic.cars.some((c) => c.kind === 'ramp' && c.z > -45 && c.z < -12) },
-  { id: 'zone', text: 'Carts, roadworks and elephants end your run. Puddles and dogs just cost time.', when: (g) => g.obstacles.items.some((o) => o.hard && o.z > -60 && o.z < -15) },
-  { id: 'dog', text: 'A dog is asleep on the road! Hold HONK to wake it.', when: (g) => g.obstacles.items.some((o) => o.kind === 'dog' && !o.fleeing && o.z > -55 && o.z < -15) },
-  { id: 'twowheel', text: 'Trick: swerve twice quickly to ride on two wheels. Swerve back to land!', when: (g) => g.elapsed > 40 && g.twoWheels === 0 },
-  { id: 'brake', text: 'Swipe ↓ (or S) to brake for a moment.', when: (g) => g.elapsed > 55 },
+  { id: 'dropoff', text: 'Now reach the orange beam before the timer ends.', when: (g) => g.delivery.dropoff.active && g.delivery.dropoff.z > -60 },
+  { id: 'horn', text: 'Car ahead? Press HONK (H) and it moves over.', when: (g) => { const c = g.traffic.nearestAhead(g.player.lane, 45); return c && c.kind !== 'police' && c.z < -20 && g.elapsed > 6; } },
+  { id: 'closecall', text: 'Dodge a car at the last second for a Close call bonus.', when: (g) => g.elapsed > 14 && g.nearMissCount === 0 },
+  { id: 'power', text: 'Power-up ahead! Drive through it.', when: (g) => g.pickups.powerItem && g.pickups.powerItem.z > -45 },
+  { id: 'police', text: 'Police car! Don\'t honk at it, or it chases you.', when: (g) => g.traffic.cars.some((c) => c.kind === 'police' && c.z > -45 && c.z < -10) },
+  { id: 'ramp', text: 'Ramp truck! Drive up it to jump. Swipe ↑ (W) to spin.', when: (g) => g.traffic.cars.some((c) => c.kind === 'ramp' && c.z > -45 && c.z < -12) },
+  { id: 'zone', text: 'Carts, roadworks and elephants end your run.', when: (g) => g.obstacles.items.some((o) => o.hard && o.z > -60 && o.z < -15) },
+  { id: 'dog', text: 'Sleeping dog ahead! Press HONK to wake it.', when: (g) => g.obstacles.items.some((o) => o.kind === 'dog' && !o.fleeing && o.z > -55 && o.z < -15) },
+  { id: 'twowheel', text: 'Trick: change lanes twice fast to ride on two wheels.', when: (g) => g.elapsed > 40 && g.twoWheels === 0 },
+  { id: 'brake', text: 'Swipe ↓ (or S) to brake.', when: (g) => g.elapsed > 55 },
 ];
 
 export class Tips {

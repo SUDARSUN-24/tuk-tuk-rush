@@ -223,7 +223,7 @@ export class Hud {
         row.append(overGarage.b, this.overLbBtn, share);
         return row;
       })(),
-      (this.overKeyHint = el('div', 'key-hint', 'Space / Enter: play again  ·  G: garage  ·  L: leaderboard')),
+      (this.overKeyHint = el('div', 'key-hint keys-only', 'Space / Enter: play again  ·  G: garage  ·  L: leaderboard')),
     );
     ui.addScreen('over', over);
 

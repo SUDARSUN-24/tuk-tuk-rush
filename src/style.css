@@ -168,6 +168,22 @@ html, body {
 
 /* ---------- pause / ad / game over ---------- */
 .screen.pause, .screen.over { background: rgba(20, 28, 45, 0.6); }
+.screen.over { justify-content: safe center; overflow-y: auto; }
+/* Narrow phones: the top-right buttons sit over the centre, so start the results below them. */
+@media (max-width: 600px) { .screen.over { gap: 7px; padding-top: calc(58px + var(--safe-top)); padding-bottom: calc(10px + var(--safe-bottom)); } }
+/* Phones held sideways (very short): a compact results screen so Play again and Garage both fit. */
+@media (max-height: 430px) {
+  .screen.over { gap: 3px; padding-top: calc(8px + var(--safe-top)); padding-bottom: calc(8px + var(--safe-bottom)); }
+  .screen.over h2 { font-size: 26px; }
+  .over .score-label { display: none; }
+  .over .score-big { font-size: 34px; }
+  .over .new-best { padding: 1px 10px; font-size: 13px; }
+  .over-stats { font-size: 13px; gap: 1px 14px; }
+  .over-mission { font-size: 13px; }
+  .over .btn { min-height: 42px; padding: 6px 24px; font-size: 19px; }
+  .over-row .btn-secondary { min-height: 36px; padding: 4px 16px; font-size: 15px; }
+}
+@media (hover: none) and (pointer: coarse) { .keys-only { display: none; } }
 .screen.ad { background: #111; z-index: 10; font-size: 20px; font-weight: 700; }
 
 .screen h2 { margin: 0; font-size: clamp(32px, 9vmin, 56px); font-weight: 900; }
@@ -325,8 +341,8 @@ html, body {
 .btn.driving { background: var(--pickup); box-shadow: 0 5px 0 #1f9a5a; }
 .garage-note { font-size: 14px; font-weight: 700; opacity: 0.85; min-height: 18px; }
 
-/* Short landscape phones: tighten the results screen so both buttons fit. */
-@media (max-height: 520px) {
+/* Short screens (landscape phones, the CrazyGames window): tighten the results so both buttons fit. */
+@media (max-height: 600px) {
   .screen.over { gap: 6px; }
   .over-stats { font-size: 15px; }
   .score-big { font-size: 44px; }
@@ -351,13 +367,13 @@ html, body {
   /* No box: text with a heavy shadow, so the traffic behind it stays visible. */
   text-shadow: 0 2px 0 rgba(0, 0, 0, 0.55), 0 0 14px rgba(0, 0, 0, 0.6);
   transform: translate(-50%, 0);
-  animation: banner 3.4s ease-out forwards;
+  animation: banner 2.6s ease-out forwards;
   pointer-events: none;
 }
 .banner-step { font-size: 13px; font-weight: 800; letter-spacing: 0.14em; text-transform: uppercase; color: var(--accent); }
-.banner-name { font-size: clamp(26px, 6.5vmin, 42px); font-weight: 900; line-height: 1.05; color: var(--accent); -webkit-text-stroke: 1.5px var(--ink); }
+.banner-name { font-size: clamp(22px, 5vmin, 34px); font-weight: 900; line-height: 1.05; color: var(--accent); -webkit-text-stroke: 1.5px var(--ink); }
 .banner-thai { font-size: 16px; font-weight: 700; opacity: 0.8; }
-.banner-fact { font-size: 14px; font-weight: 600; margin-top: 3px; opacity: 0.95; }
+.banner-fact { display: none; } /* mid-run, a sentence about the district was too much text over the road */
 .banner-bonus { font-size: 15px; font-weight: 900; color: var(--pickup); margin-top: 3px; }
 .banner-bonus:empty { display: none; }
 @keyframes banner {
@@ -509,18 +525,18 @@ html, body {
 .haggle {
   position: absolute;
   left: 50%;
-  top: 52%;
+  top: 30%;
   transform: translate(-50%, -50%);
-  width: min(420px, 92vw);
-  padding: 12px 16px;
-  border-radius: 16px;
-  background: rgba(20, 28, 45, 0.86);
+  width: min(320px, 84vw);
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: rgba(20, 28, 45, 0.82);
   box-shadow: inset 0 0 0 3px var(--accent);
   text-align: center;
   pointer-events: auto;
 }
-.haggle-who { font-size: 18px; font-weight: 900; color: var(--accent); }
-.haggle-intro { font-size: 14px; font-weight: 600; margin: 4px 0 10px; }
+.haggle-who { font-size: 15px; font-weight: 900; color: var(--accent); }
+.haggle-intro { font-size: 12px; font-weight: 600; margin: 2px 0 6px; }
 .haggle-bar {
   position: relative;
   height: 18px;
@@ -538,8 +554,8 @@ html, body {
   background: var(--paper);
   box-shadow: 0 0 0 2px var(--ink);
 }
-.haggle-price { font-size: 30px; font-weight: 900; margin-top: 6px; font-variant-numeric: tabular-nums; }
-.haggle-btn { min-height: 46px; margin-top: 4px; }
+.haggle-price { font-size: 22px; font-weight: 900; margin-top: 4px; font-variant-numeric: tabular-nums; }
+.haggle-btn { min-height: 44px; min-width: 160px; margin-top: 2px; font-size: 18px; }
 .haggle-hint { font-size: 12px; opacity: 0.75; margin-top: 4px; }
 .ride-prompt {
   position: absolute;
@@ -672,21 +688,31 @@ html, body {
 }
 
 /* ---------- coach tips (tutorial) ---------- */
+/* A small one-line hint at the bottom, under the tuk-tuk and clear of the HONK button,
+   so it never covers the road ahead. */
 .coach-tip {
   position: absolute;
-  left: 50%;
-  top: 38%;
-  transform: translateX(-50%);
-  width: min(460px, 92vw);
-  padding: 10px 16px;
-  border-radius: 14px;
-  background: rgba(20, 28, 45, 0.88);
-  box-shadow: inset 0 0 0 3px #36f1ff;
-  font-size: 17px;
-  font-weight: 800;
+  left: calc(12px + var(--safe-left));
+  right: calc(96px + var(--safe-right));
+  bottom: calc(14px + var(--safe-bottom));
+  width: fit-content;
+  max-width: 440px;
+  margin-inline: auto;
+  padding: 6px 12px;
+  border-radius: 10px;
+  background: rgba(20, 28, 45, 0.72);
+  box-shadow: inset 0 0 0 2px #36f1ff;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.3;
   text-align: center;
   pointer-events: none;
+  animation: tip-in 0.25s ease-out;
 }
+@keyframes tip-in { from { opacity: 0; transform: translateY(8px); } }
+/* With a tip showing, mission toasts sit above it instead of on top of it. */
+:has(> .coach-tip:not([hidden])) > .mission-toast { bottom: calc(64px + var(--safe-bottom)); }
+@media (prefers-reduced-motion: reduce) { .coach-tip { animation: none; } }
 
 /* ---------- settings / how to play ---------- */
 .screen.settings, .screen.howto { background: rgba(20, 28, 45, 0.9); justify-content: flex-start; overflow-y: auto; gap: 10px; }

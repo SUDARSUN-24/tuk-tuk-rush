@@ -92,7 +92,7 @@ const HOWTO = [
   ['Stunts', 'Swerve twice quickly to ride on two wheels, then swerve back to land (the same way again tips you over). Drive straight up a ramp truck to jump; swipe ↑ or W in the air to spin.'],
   ['Districts and events', 'Drive far enough to reach the next district: more traffic, more bonuses. Watch out for street-market and roadworks zones, monsoon storms (slippery!), Songkran water fights, Loy Krathong lanterns at night and the odd elephant (horns won\'t move it).'],
   ['Garage and missions', 'Spend coins on tuk-tuks, horns, styles and upgrades. Three missions at a time pay extra coins.'],
-  ['Daily challenge', 'The same road for everyone today, perks off. Race the ghost of your best run.'],
+  ['Daily challenge', 'The same road for everyone today, perks off.'],
   ['Keys', 'P pause · M mute · F radio · G garage · L leaderboard · H horn.'],
 ];
 

@@ -407,14 +407,8 @@ export class TukTukRush {
     else this.hud.setOnline(res.error);
   }
 
-  /** End of run: ghost, local daily best, leaderboard. */
+  /** End of run: local daily best, leaderboard. */
   finishOnline(score) {
-    const key = this.daily ? 'ghost-daily' : 'ghost-best';
-    const old = this.save.get(key, null);
-    const stale = this.daily && (!old || old.date !== this.daily);
-    if (!old || stale || score > (old.score || 0)) {
-      this.save.set(key, { ...this.ghost.recording(score), date: this.daily || undefined });
-    }
     if (this.daily) {
       const best = this.save.get('dailyBest', null);
       if (!best || best.date !== this.daily || score > best.score) this.save.set('dailyBest', { date: this.daily, score });
@@ -529,11 +523,18 @@ export class TukTukRush {
       this.ui.popup('You honked at the POLICE!', p.x, p.y, 'bad');
       return;
     }
-    const car = this.traffic.honk(this.player.lane, this.relSpeed, this.avoid, this.hornReach);
+    // A honked car may pull over onto coins (only the passenger beams stay clear),
+    // so the horn almost always works.
+    const keepBeamsClear = (lane, z) => this.delivery.avoidLane(lane, z, this.speed, this.relSpeed);
+    const car = this.traffic.honk(this.player.lane, this.relSpeed, keepBeamsClear, this.hornReach);
     if (car) {
       this.honks++;
       const p = this.toScreen(car.x, 2.4, car.z);
       this.ui.popup('Make way!', p.x, p.y, 'horn');
+    } else if (ahead && ahead.kind !== 'police' && ahead.state === 'cruise') {
+      // Heard, but it can't move: say so, so the horn never seems broken.
+      const p = this.toScreen(ahead.x, 2.4, ahead.z);
+      this.ui.popup('No room!', p.x, p.y, 'horn');
     }
     if (this.obstacles.elephantAhead(this.hornReach)) {
       this.ui.popup('The elephant ignores your horn.', this.gfx.width / 2, this.gfx.height * 0.4, 'horn');
@@ -725,9 +726,7 @@ export class TukTukRush {
     this.tips.startRun();
     this.hud.showDistrict(this.district, 0, CONFIG.districts.length, this.daily ? `Daily challenge ${this.daily}: same road for everyone` : 'Sawasdee! Drive safe.');
     this.hud.setDaily(Boolean(this.daily));
-    // Race your best run (the daily challenge has its own ghost, for today only).
-    const ghostData = this.daily ? this.save.get('ghost-daily', null) : this.save.get('ghost-best', null);
-    this.ghost.start(this.daily && ghostData && ghostData.date !== this.daily ? null : ghostData, this.player.ghostGeometry());
+    this.ghost.start(null); // no ghost car: players found the see-through best run distracting
     this.platform.gameplayStart();
   }
 

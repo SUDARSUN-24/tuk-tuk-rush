@@ -332,6 +332,7 @@ export class Traffic {
 
   // ---------------------------------------------------------------- traffic AI
   timings(car) {
+    if (car.honked) return { signal: H.signal, shift: H.shift }; // a honked vehicle hurries over
     if (car.kind === 'moto') return { signal: LC.motoSignal, shift: LC.motoShift };
     if (car.kind === 'bus') return { signal: LC.signal, shift: LC.busShift };
     return { signal: LC.signal, shift: LC.shift };
@@ -410,13 +411,13 @@ export class Traffic {
    * (far enough ahead, room next to it). Returns that vehicle, or null if nobody could move.
    */
   honk(playerLane, relSpeed, avoid, reach = H.reach) {
-    let best = null;
-    for (const car of this.pool.active) {
-      if (car.lane !== playerLane || car.state !== 'cruise' || car.flying || car.kind === 'police' || car.z < -reach || car.z > 0) continue;
-      if (!this.farEnough(car, relSpeed, H.signal, this.timings(car).shift)) continue;
-      if (!best || car.z > best.z) best = car;
-    }
-    if (!best || !this.startChange(best, avoid, H.signal, false)) return null;
+    // Only the nearest vehicle ahead in your lane reacts (moving one further away would not help).
+    const best = this.nearestAhead(playerLane, reach);
+    if (!best || best.state !== 'cruise' || best.kind === 'police') return null;
+    // It leaves your lane the moment it starts to move (see think), so it only needs
+    // to be far enough ahead to finish its short blink before it reaches you.
+    if (best.z > -(Math.max(relSpeed, 1) * H.signal + best.length / 2 + H.minGap)) return null;
+    if (!this.startChange(best, avoid, H.signal, false)) return null;
     best.honked = true;
     best.changesLeft = 0;
     best.planZ = null;
