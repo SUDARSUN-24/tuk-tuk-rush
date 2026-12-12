@@ -371,11 +371,11 @@ export class TukTukRush {
     if (!r) return;
     const blob = await makeScoreCard(this.cardShot, r, this.board.name);
     const file = new File([blob], 'tuk-tuk-rush-score.png', { type: 'image/png' });
-    const text = `I scored ${r.score} in Tuk-Tuk Rush (${r.district})! Can you beat me?`;
+    const text = `I scored ${r.score} in Bangkok Tuk-Tuk Rush (${r.district})! Can you beat me?`;
     const url = 'https://tuk-tuk-rush.pages.dev';
     try {
       if (navigator.canShare && navigator.canShare({ files: [file] })) {
-        await navigator.share({ files: [file], title: 'Tuk-Tuk Rush', text, url });
+        await navigator.share({ files: [file], title: 'Bangkok Tuk-Tuk Rush', text, url });
         return;
       }
     } catch (e) {

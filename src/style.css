@@ -76,6 +76,16 @@ html, body {
   text-shadow: 0 5px 0 var(--ink);
   transform: rotate(-3deg);
 }
+/* "BANGKOK" over the logo: the full name is Bangkok Tuk-Tuk Rush. */
+.title-kicker {
+  display: block;
+  margin-bottom: 0.06em;
+  font-size: 0.36em;
+  letter-spacing: 0.32em;
+  color: var(--paper);
+  -webkit-text-stroke: 1.5px var(--ink);
+  text-shadow: 0 3px 0 var(--ink);
+}
 
 .tap-to-start {
   margin-top: 8vmin;
@@ -465,7 +475,7 @@ html, body {
   .over-stats span:nth-child(4n + 3) { padding-left: 10px; }
 }
 /* Short screens: hide the missions panel on the start screen behind nothing important. */
-@media (min-aspect-ratio: 1/1) { .missions { right: auto; width: min(400px, 38vw); } }
+@media (min-aspect-ratio: 1/1) { .missions { right: auto; width: min(380px, 31vw); } }
 @media (max-height: 480px) { .missions { display: none; } }
 .horn-btn.held { transform: translateY(3px) scale(0.93); box-shadow: 0 1px 0 rgba(0, 0, 0, 0.35), 0 0 0 6px rgba(255, 207, 46, 0.35); }
 

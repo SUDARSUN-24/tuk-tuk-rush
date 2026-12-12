@@ -41,6 +41,11 @@ export function makeScoreCard(shot, result, name) {
   g.strokeText('TUK-TUK RUSH', 0, 0);
   g.fillStyle = '#ffcf2e';
   g.fillText('TUK-TUK RUSH', 0, 0);
+  g.font = font(44);
+  g.lineWidth = 8;
+  g.strokeText('B A N G K O K', 0, -92);
+  g.fillStyle = '#fffdf5';
+  g.fillText('B A N G K O K', 0, -92);
   g.restore();
 
   g.fillStyle = '#fffdf5';

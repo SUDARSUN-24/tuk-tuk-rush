@@ -33,7 +33,8 @@ export class Hud {
     // ---------- start ----------
     const start = el('div', 'start');
     const title = el('h1', 'title');
-    title.append('TUK-TUK', document.createElement('br'), 'RUSH');
+    title.setAttribute('aria-label', 'Bangkok Tuk-Tuk Rush');
+    title.append(el('span', 'title-kicker', 'BANGKOK'), 'TUK-TUK', document.createElement('br'), 'RUSH');
     const hint = el('div', 'swipe-hint text-shadow');
     hint.append(el('span', '', '‹'), el('span', 'finger'), el('span', '', '›'));
     this.startBest = el('div', 'best-line text-shadow');
