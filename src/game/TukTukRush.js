@@ -202,6 +202,7 @@ export class TukTukRush {
     input.on('keyup', ({ code }) => { if (code === 'KeyH' || code === '*') this.hornUp(); });
     input.on('key', ({ code }) => {
       if (this.platform.isAdRunning()) return;
+      if (code === 'Escape' && !this.hostFeatures.escapeKey) return; // CrazyGames: Esc belongs to fullscreen
       if (this.menuOpen) { if (code === 'Escape' || code === 'Backspace') this.closeMenu(); return; }
       if (code === 'KeyM') this.toggleMute();
       else if (code === 'KeyF') this.nextStation();

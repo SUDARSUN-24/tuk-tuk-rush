@@ -96,11 +96,12 @@ export const isCrazyGames = () => sdk !== null;
 
 /**
  * What this host allows. On CrazyGames: no links to another playable version (score
- * card link, install-app) and no own leaderboard collecting names (privacy rules).
+ * card link, install-app), no own leaderboard collecting names (privacy rules), and no
+ * Escape key (it also exits the portal's fullscreen; P / Backspace do the same jobs).
  */
 export function features() {
   const cg = sdk !== null || wantsCrazyGames();
-  return { onlineLeaderboard: !cg, installApp: !cg, share: !cg };
+  return { onlineLeaderboard: !cg, installApp: !cg, share: !cg, escapeKey: !cg };
 }
 
 /** Where saves go: the SDK Data module on CrazyGames (synced to the player's account), else null = localStorage. */
