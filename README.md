@@ -1,6 +1,8 @@
-# Tuk-Tuk Rush
+# Bangkok Tuk-Tuk Rush
 
-A low-poly 3D endless driver set in Bangkok, built for the web (CrazyGames target).
+A low-poly 3D endless driver set in Bangkok, built for the web. Plays on phones and desktop.
+
+**Play:** https://tuk-tuk-rush.pages.dev · **Case study:** https://sudasun.vercel.app/work/tuk-tuk-rush
 **Phase 2** (see `PHASE2.md`): a low-poly Bangkok street built entirely in code, a run that drives from
 afternoon through sunset into night, generated sound, and game feel (close-call combos, slow motion,
 speed lines, particles). Phase 1 was the gray-box prototype that proved the driving.
