@@ -1,4 +1,11 @@
 # Cloudflare Pages headers.
+# Security for every page: only the game's own scripts run, nothing can frame it, no camera, mic or location.
+/*
+  Content-Security-Policy: default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' blob: data: https://site-hub.baan-saffron.workers.dev; media-src 'self' blob: data:; worker-src 'self' blob:; manifest-src 'self'; frame-ancestors 'none'; base-uri 'self'; form-action 'self'; object-src 'none'
+  X-Frame-Options: DENY
+  Permissions-Policy: camera=(), microphone=(), geolocation=(), payment=()
+  Referrer-Policy: strict-origin-when-cross-origin
+
 # Vite puts a content hash in every file name under /assets, so those can be cached for a year.
 /assets/*
   Cache-Control: public, max-age=31536000, immutable
